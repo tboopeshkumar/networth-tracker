@@ -12,9 +12,9 @@ interface Props {
   onDrill: (id: ViewId) => void;
 }
 
-// Line | invested change | current change. Phones drop the invested column
-// and put that change under the line's name instead.
-const GRID = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_120px_120px]';
+// Line | market | currency | money in | change. Phones keep the line and its change,
+// with the parts that moved written under the name.
+const GRID = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_100px_100px_100px_110px]';
 
 /** A change in value: green up, red down. A change in what was put in is neither, so it stays plain. */
 function Delta({ value, plain }: { value: number; plain?: boolean }) {
@@ -41,7 +41,7 @@ export function Movers({ model, linkOf, onDrill }: Props) {
   const when = c.since === todaySerial() - 1 ? `yesterday (${fmtDay(c.since)})` : fmtDay(c.since);
   return (
     // Closed by default: the net worth move since the last record; tap for the lines behind it
-    <FoldCard title="What changed" summary={<>Since {when}: <b className="font-semibold text-ink"><Delta value={c.current} /></b> net worth</>}>
+    <FoldCard title="What changed" summary={<>Since {when}: <b className="font-semibold text-ink"><Delta value={c.current} /></b> net worth · market <Delta value={c.market} /> · currency <Delta value={c.currency} /></>}>
       {/* The list runs to the card's bottom edge, like All positions */}
       <ChangeBody changes={c} linkOf={linkOf} onDrill={onDrill} listClass="-mb-4 overflow-hidden rounded-b-xl sm:-mb-5" />
     </FoldCard>
@@ -93,26 +93,32 @@ export function MoversOverTime({ model, linkOf, onDrill }: Props) {
   );
 }
 
-/** The totals, any rate move, and the lines that moved. */
+/** The parts a change is made of, in the order they're explained. */
+const PARTS = [
+  ['market', 'Market', 'What prices did: funds, stocks, gold, property'],
+  ['currency', 'Currency', 'What the AED → INR move did to UAE holdings'],
+  ['moneyIn', 'Money in', 'New money put in, less money taken out'],
+] as const;
+
+/** The net worth change split into market, currency and money in, then each line that moved. */
 function ChangeBody({ changes: c, linkOf, onDrill, listClass }: { changes: Changes; listClass?: string } & Omit<Props, 'model'>) {
-  const gain = c.current - c.invested;
+  const rate = c.rates.find((r) => r.label === 'AED → INR');
   return (
     <>
       <div className="grid grid-cols-3 gap-2">
-        {([['Invested', c.invested, true], ['Unrealised gain', gain, false], ['Net worth', c.current, false]] as const).map(([label, value, plain]) => (
-          <div className={cx(PANEL, 'min-w-0 px-3 py-2')} key={label}>
+        {PARTS.map(([key, label]) => (
+          <div className={cx(PANEL, 'min-w-0 px-3 py-2')} key={key}>
             <Label>{label}</Label>
-            <div className="mt-0.5 text-[15px] font-semibold sm:text-base"><Delta value={value} plain={plain} /></div>
+            <div className="mt-0.5 text-[15px] font-semibold sm:text-base"><Delta value={c[key]} plain={key === 'moneyIn'} /></div>
+            {key === 'currency' && rate && (
+              <div className="mt-0.5 text-[11px] text-ink-3 tabular-nums">{num(rate.from, 2)} → {num(rate.to, 2)} ({signedPct(rate.to / rate.from - 1)})</div>
+            )}
           </div>
         ))}
       </div>
-
-      {c.rates.map((r) => (
-        <p className="mt-2.5 text-[13px] text-ink-2" key={r.label}>
-          <b className="font-semibold text-ink">{r.label}</b> went from <span className="tabular-nums">{num(r.from, 4)}</span> to{' '}
-          <span className="tabular-nums">{num(r.to, 4)}</span> ({signedPct(r.to / r.from - 1)}). Everything held in AED moves with it, invested amounts included.
-        </p>
-      ))}
+      <p className="mt-2 text-xs text-ink-3">
+        Net worth <b className="font-semibold text-ink"><Delta value={c.current} /></b> = market + currency + money in.
+      </p>
 
       {c.lines.length === 0 ? (
         <p className="mt-2.5 pb-3 text-[13px] text-ink-2">No line has moved since {fmtDay(c.since)}.</p>
@@ -120,8 +126,8 @@ function ChangeBody({ changes: c, linkOf, onDrill, listClass }: { changes: Chang
         <div className={cx('-mx-4 mt-3.5 border-t border-line sm:-mx-5', listClass)}>
           <div className={cx(GRID, 'border-b border-line px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-ink-3 sm:px-5')}>
             <span>Line</span>
-            <span className="hidden text-right sm:block">Invested</span>
-            <span className="text-right">Current</span>
+            {PARTS.map(([key, label]) => <span key={key} className="hidden text-right sm:block">{label}</span>)}
+            <span className="text-right">Change</span>
           </div>
           {c.lines.map((x) => <Line key={x.asset} change={x} link={x.row ? linkOf(x.row) : null} onDrill={onDrill} />)}
         </div>
@@ -131,7 +137,8 @@ function ChangeBody({ changes: c, linkOf, onDrill, listClass }: { changes: Chang
 }
 
 function Line({ change: x, link, onDrill }: { change: LineChange; link: ViewId | null; onDrill: (id: ViewId) => void }) {
-  const investedMoved = Math.abs(x.invested) >= 1;
+  // Phones: the parts that moved, as one line under the name
+  const parts = PARTS.filter(([key]) => Math.abs(x[key]) >= 1);
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-2.5">
@@ -143,13 +150,12 @@ function Line({ change: x, link, onDrill }: { change: LineChange; link: ViewId |
             {link && <IconChevronRight size={14} stroke={2} className="flex-none text-ink-3 transition-colors group-hover/line:text-accent" aria-hidden="true" />}
           </span>
           <span className="hidden truncate text-xs text-ink-3 sm:block">{join(x.row?.category, x.row?.location, x.row?.holder)}</span>
-          {/* Phones have no invested column: say it here when it moved */}
-          <span className="block truncate text-xs text-ink-3 sm:hidden">
-            {investedMoved ? <>Invested <Delta value={x.invested} plain /></> : join(x.row?.category, x.row?.location)}
+          <span className="block text-xs text-ink-3 sm:hidden">
+            {parts.map(([key, label], i) => <span key={key}>{i > 0 && ' · '}{label} <Delta value={x[key]} plain={key === 'moneyIn'} /></span>)}
           </span>
         </span>
       </span>
-      <span className="hidden text-right sm:block"><Delta value={x.invested} plain /></span>
+      {PARTS.map(([key]) => <span key={key} className="hidden text-right sm:block"><Delta value={x[key]} plain={key === 'moneyIn'} /></span>)}
       <span className="text-right font-semibold"><Delta value={x.current} /></span>
     </>
   );

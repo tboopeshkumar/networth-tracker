@@ -83,7 +83,11 @@ withFixture('each moved line is reported, and the parts add up to the change in 
   assert.equal(ch.since, isoToSerial(day));
 
   const by = Object.fromEntries(ch.lines.map((x) => [x.asset, x]));
-  assert.deepEqual(Object.keys(by).sort(), [String(a.asset), String(b.asset), String(c.asset), 'A line that was removed'].sort());
+  // UAE lines whose rupee value held while the dirham rose: currency up, market down as much, so they're listed too
+  const held = rest.filter((r) => r.location === 'UAE' && Math.abs(n0(r.current) / rate * 0.05) >= 1).map((r) => String(r.asset));
+  assert.ok(held.length > 0, 'the fixture has UAE lines');
+  for (const name of held) assert.ok(by[name].currency > 0 && Math.abs(by[name].currency + by[name].market) < 1, name);
+  assert.deepEqual(Object.keys(by).sort(), [String(a.asset), String(b.asset), String(c.asset), 'A line that was removed', ...held].sort());
   assert.deepEqual([by[String(a.asset)].status, Math.round(by[String(a.asset)].invested), Math.round(by[String(a.asset)].current)], ['changed', 0, 1000]);
   assert.deepEqual([Math.round(by[String(b.asset)].invested), Math.round(by[String(b.asset)].current)], [-500, -500]);
   assert.deepEqual([by[String(c.asset)].status, by[String(c.asset)].current], ['new', n0(c.current)]);
@@ -130,4 +134,46 @@ withFixture('a week, a month or a year back uses the last record on or before th
   // The log is 30 days old: a year back isn't there yet, and says when it will be
   assert.deepEqual(changesSince(m, today, 365), { pending: isoToSerial('2026-05-01') + 365 });
   assert.equal(changesSince(plain, today, 7), null);
+});
+
+withFixture('each change is split into market, currency and money in, which add up to it', () => {
+  const plain = plainModel();
+  const rateNow = n0(plain.cells.fxAedInr?.value);
+  const rateThen = rateNow / 1.04; // the dirham up 4% since then
+  const k = rateThen / rateNow;
+  const rows = plain.rows.networth;
+  const uaeCash = rows.find((r) => r.location === 'UAE' && n0(r.invested) === n0(r.current) && n0(r.current) > 0)!;
+  const uaeHeld = rows.find((r) => r.location === 'UAE' && n0(r.invested) !== n0(r.current))!;
+  const india = rows.find((r) => r.location === 'India' && n0(r.invested) !== n0(r.current))!;
+  const day = '2026-05-09';
+  const log: Cell[][] = rows.map((r) => {
+    // UAE cash: the same AED as now, less 10,000 AED put in since; invested moves with the rate
+    if (r === uaeCash) { const aedThen = n0(r.current) / rateNow - 10000; return [day, String(r.asset), aedThen * rateThen, aedThen * rateThen]; }
+    // A UAE holding with a fixed invested amount: the same AED value as now, nothing put in
+    if (r === uaeHeld) return [day, String(r.asset), r.invested, n0(r.current) * k];
+    // An Indian holding: nothing put in, prices up 5,000
+    if (r === india) return [day, String(r.asset), r.invested, n0(r.current) - 5000];
+    return [day, String(r.asset), r.invested, r.current];
+  });
+  const m = withLog([...log, [day, 'Rate: AED → INR', '', rateThen]]);
+  const ch = changesSince(m, isoToSerial('2026-05-10'));
+  assert.ok(ch && !isPending(ch));
+  const line = (r: typeof rows[number]) => ch.lines.find((x) => x.asset === String(r.asset))!;
+  const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 0.5, `${what}: ${a} vs ${b}`);
+
+  const cash = line(uaeCash);
+  near(cash.moneyIn, 10000 * rateNow, 'cash put in, at today\'s rate');
+  near(cash.currency, (n0(uaeCash.current) / rateNow - 10000) * (rateNow - rateThen), 'cash: the rate move on what was there');
+  near(cash.market, 0, 'cash has no market move');
+
+  const held = line(uaeHeld);
+  near(held.moneyIn, 0, 'nothing put in');
+  near(held.market, 0, 'no price move in AED');
+  near(held.currency, n0(uaeHeld.current) - n0(uaeHeld.current) * k, 'all of it is the rate');
+
+  const ind = line(india);
+  assert.deepEqual([Math.round(ind.market), Math.round(ind.currency), Math.round(ind.moneyIn)], [5000, 0, 0]);
+
+  for (const x of ch.lines) near(x.market + x.currency + x.moneyIn, x.current, `${x.asset} adds up`);
+  near(ch.market + ch.currency + ch.moneyIn, ch.current, 'the totals add up');
 });

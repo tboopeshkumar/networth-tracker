@@ -63,6 +63,10 @@ export interface LineChange {
   status: 'changed' | 'new' | 'gone';
   invested: number;
   current: number;
+  /** what the change in value is made of: these three add up to `current` */
+  moneyIn: number;
+  market: number;
+  currency: number;
 }
 
 export interface Changes {
@@ -70,6 +74,9 @@ export interface Changes {
   since: number;
   invested: number;
   current: number;
+  moneyIn: number;
+  market: number;
+  currency: number;
   /** only the lines that moved, largest move first */
   lines: LineChange[];
   rates: { label: string; from: number; to: number }[];
@@ -77,6 +84,24 @@ export interface Changes {
 
 /** Under a rupee is rounding, not a change. */
 const moved = (n: number) => Math.abs(n) >= 1;
+
+/**
+ * Splits one line's change in value into three parts that add up to it:
+ *   currency  what the AED → INR move alone did: the line's value then, in AED,
+ *             at today's rate less at that day's (UAE lines only; USD is pegged to AED)
+ *   money in  new money put in or taken out: the change in its invested amount,
+ *             with UAE amounts compared in AED, so a rate move isn't counted as money in
+ *   market    the rest: what prices did
+ */
+function split(was: { invested: number; current: number }, now: { invested: number; current: number }, uae: boolean, rateThen: number, rateNow: number) {
+  const change = now.current - was.current;
+  const fx = uae && rateThen > 0 && rateNow > 0;
+  const currency = fx ? (was.current / rateThen) * (rateNow - rateThen) : 0;
+  // An invested amount that didn't move at all is no new money, whatever the rate did (it may be a fixed cost)
+  const moneyIn = !moved(now.invested - was.invested) ? 0
+    : fx ? now.invested - was.invested * (rateNow / rateThen) : now.invested - was.invested;
+  return { moneyIn, currency, market: change - currency - moneyIn };
+}
 
 /** The log doesn't reach that far back yet; `pending` is the day it will. */
 export interface Pending { pending: number }
@@ -94,33 +119,38 @@ export function changesSince(model: Model, today = todaySerial(), back = 1): Cha
   const base = log.filter((d) => d.day <= today - back).at(-1);
   if (!base) return { pending: log[0].day + back };
 
+  const rateNow = n0(model.cells.fxAedInr?.value);
+  const rateThen = n0(base.rates['AED → INR']);
   const lines: LineChange[] = [];
   const seen = new Set<string>();
   for (const row of model.rows.networth) {
     const asset = String(row.asset);
     seen.add(asset);
     const was = base.lines[asset];
-    lines.push({
-      asset, row, status: was ? 'changed' : 'new',
-      invested: n0(row.invested) - n0(was?.invested),
-      current: n0(row.current) - n0(was?.current),
-    });
+    const now = { invested: n0(row.invested), current: n0(row.current) };
+    const then = { invested: n0(was?.invested), current: n0(was?.current) };
+    // A line new since then: all of it is money put in, plus what it has made since
+    const parts = was ? split(then, now, row.location === 'UAE', rateThen, rateNow)
+      : { moneyIn: now.invested, market: now.current - now.invested, currency: 0 };
+    lines.push({ asset, row, status: was ? 'changed' : 'new', invested: now.invested - then.invested, current: now.current - then.current, ...parts });
   }
   for (const [asset, was] of Object.entries(base.lines)) {
-    if (!seen.has(asset)) lines.push({ asset, row: null, status: 'gone', invested: -n0(was.invested), current: -n0(was.current) });
+    if (seen.has(asset)) continue;
+    const then = { invested: n0(was.invested), current: n0(was.current) };
+    lines.push({ asset, row: null, status: 'gone', invested: -then.invested, current: -then.current, moneyIn: -then.invested, market: -(then.current - then.invested), currency: 0 });
   }
 
   const rates: Changes['rates'] = [];
-  const aed = model.cells.fxAedInr?.value;
-  const aedWas = base.rates['AED → INR'];
-  if (isNum(aed) && isNum(aedWas) && Math.abs(aed - aedWas) > 1e-6) rates.push({ label: 'AED → INR', from: aedWas, to: aed });
+  if (rateNow > 0 && rateThen > 0 && Math.abs(rateNow - rateThen) > 1e-6) rates.push({ label: 'AED → INR', from: rateThen, to: rateNow });
 
-  const size = (c: LineChange) => Math.max(Math.abs(c.current), Math.abs(c.invested));
+  const total = (k: 'invested' | 'current' | 'moneyIn' | 'market' | 'currency') => lines.reduce((a, c) => a + c[k], 0);
   return {
     since: base.day,
-    invested: lines.reduce((a, c) => a + c.invested, 0),
-    current: lines.reduce((a, c) => a + c.current, 0),
-    lines: lines.filter((c) => moved(c.invested) || moved(c.current)).sort((a, b) => size(b) - size(a)),
+    invested: total('invested'), current: total('current'),
+    moneyIn: total('moneyIn'), market: total('market'), currency: total('currency'),
+    // A line whose value held but whose parts moved (the rupee rose, prices fell as much) is still a story
+    lines: lines.filter((c) => [c.current, c.invested, c.market, c.currency, c.moneyIn].some(moved))
+      .sort((a, b) => Math.abs(b.current) - Math.abs(a.current) || Math.abs(b.currency) - Math.abs(a.currency)),
     rates,
   };
 }
