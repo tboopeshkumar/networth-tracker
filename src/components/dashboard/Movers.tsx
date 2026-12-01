@@ -12,14 +12,14 @@ interface Props {
   onDrill: (id: ViewId) => void;
 }
 
-// Line | market | currency | money in | change. Phones keep the line and its change,
+// Line | market | currency | change. Phones keep the line and its change,
 // with the parts that moved written under the name.
-const GRID = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_100px_100px_100px_110px]';
+const GRID = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_110px_110px_110px]';
 
-/** A change in value: green up, red down. A change in what was put in is neither, so it stays plain. */
-function Delta({ value, plain }: { value: number; plain?: boolean }) {
+/** A change in value: green up, red down. */
+function Delta({ value }: { value: number }) {
   if (Math.abs(value) < 1) return <span className="text-ink-3">—</span>;
-  return <Amount value={value} signed className={cx('tabular-nums', plain ? 'text-ink-2' : value > 0 ? 'text-good' : 'text-bad')} />;
+  return <Amount value={value} signed className={cx('tabular-nums', value > 0 ? 'text-good' : 'text-bad')} />;
 }
 
 /**
@@ -93,32 +93,28 @@ export function MoversOverTime({ model, linkOf, onDrill }: Props) {
   );
 }
 
-/** The parts a change is made of, in the order they're explained. */
+/** What moved values, apart from money put in or taken out. */
 const PARTS = [
   ['market', 'Market', 'What prices did: funds, stocks, gold, property'],
   ['currency', 'Currency', 'What the AED → INR move did to UAE holdings'],
-  ['moneyIn', 'Money in', 'New money put in, less money taken out'],
 ] as const;
 
-/** The net worth change split into market, currency and money in, then each line that moved. */
+/** What the market and the AED → INR move did, then each line that moved. */
 function ChangeBody({ changes: c, linkOf, onDrill, listClass }: { changes: Changes; listClass?: string } & Omit<Props, 'model'>) {
   const rate = c.rates.find((r) => r.label === 'AED → INR');
   return (
     <>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {PARTS.map(([key, label]) => (
           <div className={cx(PANEL, 'min-w-0 px-3 py-2')} key={key}>
             <Label>{label}</Label>
-            <div className="mt-0.5 text-[15px] font-semibold sm:text-base"><Delta value={c[key]} plain={key === 'moneyIn'} /></div>
+            <div className="mt-0.5 text-[15px] font-semibold sm:text-base"><Delta value={c[key]} /></div>
             {key === 'currency' && rate && (
               <div className="mt-0.5 text-[11px] text-ink-3 tabular-nums">{num(rate.from, 2)} → {num(rate.to, 2)} ({signedPct(rate.to / rate.from - 1)})</div>
             )}
           </div>
         ))}
       </div>
-      <p className="mt-2 text-xs text-ink-3">
-        Net worth <b className="font-semibold text-ink"><Delta value={c.current} /></b> = market + currency + money in.
-      </p>
 
       {c.lines.length === 0 ? (
         <p className="mt-2.5 pb-3 text-[13px] text-ink-2">No line has moved since {fmtDay(c.since)}.</p>
@@ -151,11 +147,11 @@ function Line({ change: x, link, onDrill }: { change: LineChange; link: ViewId |
           </span>
           <span className="hidden truncate text-xs text-ink-3 sm:block">{join(x.row?.category, x.row?.location, x.row?.holder)}</span>
           <span className="block text-xs text-ink-3 sm:hidden">
-            {parts.map(([key, label], i) => <span key={key}>{i > 0 && ' · '}{label} <Delta value={x[key]} plain={key === 'moneyIn'} /></span>)}
+            {parts.map(([key, label], i) => <span key={key}>{i > 0 && ' · '}{label} <Delta value={x[key]} /></span>)}
           </span>
         </span>
       </span>
-      {PARTS.map(([key]) => <span key={key} className="hidden text-right sm:block"><Delta value={x[key]} plain={key === 'moneyIn'} /></span>)}
+      {PARTS.map(([key]) => <span key={key} className="hidden text-right sm:block"><Delta value={x[key]} /></span>)}
       <span className="text-right font-semibold"><Delta value={x.current} /></span>
     </>
   );
