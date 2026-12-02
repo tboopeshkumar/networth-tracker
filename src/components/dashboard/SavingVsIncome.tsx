@@ -87,7 +87,7 @@ export function SavingVsIncome({ model }: { model: Model }) {
           <span>Month</span><span className="text-right">Net worth</span>{hasPut && <span className="text-right">Put away</span>}
         </div>
         {shown.map((m) => (
-          <div key={m.month} className={cx('grid items-baseline gap-x-3 border-b border-grid px-4 py-2.5 last:border-0', cols)}>
+          <div key={m.month} className={cx('grid items-baseline gap-x-3 px-4 py-2.5 odd:bg-zebra', cols)}>
             <span className="font-medium">{monthName(m)}</span>
             <Figure saved={m.netWorth} income={m.incomeInr} />
             {hasPut && <Figure saved={m.putAway} income={m.incomeInr} />}
@@ -97,7 +97,7 @@ export function SavingVsIncome({ model }: { model: Model }) {
 
       {/* Wider screens: a table */}
       <div className="mt-3.5 hidden overflow-x-auto sm:block">
-        <table className="tbl">
+        <table className="tbl striped">
           <thead>
             <tr>
               <th>Month</th>

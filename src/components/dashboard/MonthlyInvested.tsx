@@ -62,7 +62,7 @@ export function MonthlyInvested({ model }: { model: Model }) {
           {series.map((s) => <span key={s.key} className="text-right">{s.key === 'mf' ? 'Funds' : s.label} ({unit(s)})</span>)}
         </div>
         {months.map((row) => (
-          <div key={row.month} className="grid items-baseline gap-x-2 border-b border-grid px-4 py-2.5 last:border-0" style={{ gridTemplateColumns: cols }}>
+          <div key={row.month} className="grid items-baseline gap-x-2 px-4 py-2.5 odd:bg-zebra" style={{ gridTemplateColumns: cols }}>
             <span className="min-w-0">
               <span className="block whitespace-nowrap font-medium">{MON[Number(row.month.slice(5, 7)) - 1]}{row.current ? '' : ` ’${row.month.slice(2, 4)}`}</span>
               {row.current && <span className="block text-xs text-ink-3">so far</span>}
@@ -80,7 +80,7 @@ export function MonthlyInvested({ model }: { model: Model }) {
 
       {/* Wider screens: a table */}
       <div className="hidden overflow-x-auto sm:block">
-        <table className="tbl">
+        <table className="tbl striped">
           <thead>
             <tr>
               <th>Month</th>
