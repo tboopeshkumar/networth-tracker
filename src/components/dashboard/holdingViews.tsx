@@ -602,18 +602,22 @@ function metalPriceEdit(model: Model, id: 'goldUae' | 'silverUae'): EditRequest 
   return id === 'goldUae' ? { kind: 'cell', path: 'summaries.goldUae.currentAed' } : undefined;
 }
 
-export const JEWELLERY_GROUP = 'Jewellery · not in net worth';
+export const JEWELLERY_GROUP = 'Jewellery';
 export const GROUP_ORDER = ['Investments', 'Cash', 'Metals · UAE', 'Money lent', 'Credit cards', JEWELLERY_GROUP];
 
-/** A line under a group's heading, where the group needs explaining. */
 /** A group's worth in rupees: only when every section in it has one (grams and ounces don't add up). */
 export function groupInr(views: View[]): number | undefined {
   return views.every((v) => isNum(v.inr)) ? views.reduce((a, v) => a + (v.inr ?? 0), 0) : undefined;
 }
 
-export function groupNote(model: Model, group: string): string | null {
-  if (group === JEWELLERY_GROUP && model.jewellery) return 'For reference only — not counted in your net worth.';
-  if (group === 'Credit cards') return 'Limits, for reference — not counted in your net worth.';
+/**
+ * A line under a group's heading, where the group needs explaining. On screen,
+ * the reference-only groups go without one: their bands say enough. The
+ * PDF report, read on its own, still says they aren't counted.
+ */
+export function groupNote(model: Model, group: string, where: 'screen' | 'report' = 'screen'): string | null {
+  if (group === JEWELLERY_GROUP && model.jewellery) return where === 'report' ? 'For reference only — not counted in your net worth.' : null;
+  if (group === 'Credit cards') return where === 'report' ? 'Limits, for reference — not counted in your net worth.' : null;
   if (group === 'Cash' && (model.tables.duesInr || model.tables.duesAed)) return 'Dues are deducted from the matching bank total.';
   return null;
 }

@@ -6,7 +6,7 @@ import { isValidElement, type ReactNode } from 'react';
 import { runChecks } from '../../lib/checks';
 import { fmtDate, fmtMonth, inr, isNum, n0, num, pct, ret, signedInr, signedPct } from '../../lib/format';
 import type { Grids, Model } from '../../lib/model';
-import { buildViews, GROUP_ORDER, groupNote } from '../dashboard/holdingViews';
+import { buildViews, GROUP_ORDER, groupNote, JEWELLERY_GROUP } from '../dashboard/holdingViews';
 import { Amount } from '../ui';
 
 export interface ReportTable { head: string[]; rows: string[][]; right: boolean[] }
@@ -108,8 +108,8 @@ export function buildReport(model: Model, values: Grids, opts: { sheetTitle: str
   for (const group of GROUP_ORDER.filter((g) => g !== 'Credit cards')) {
     const vs = views.filter((v) => v.group === group);
     if (!vs.length) continue;
-    const note = groupNote(model, group);
-    if (group.startsWith('Jewellery') && model.jewellery) {
+    const note = groupNote(model, group, 'report');
+    if (group === JEWELLERY_GROUP && model.jewellery) {
       const J = model.jewellery.valuation;
       sections.push({
         heading: `${group}: gold valuation`,
@@ -124,7 +124,7 @@ export function buildReport(model: Model, values: Grids, opts: { sheetTitle: str
       const lead = nodeText(v.lead);
       sections.push({
         heading: `${group} › ${v.name} — total ${nodeText(v.total)}${v.note ? ` (priced ${v.note})` : ''}`,
-        lines: [...(note && v === vs[0] && !group.startsWith('Jewellery') ? [note] : []), ...(lead ? [lead] : [])],
+        lines: [...(note && v === vs[0] && group !== JEWELLERY_GROUP ? [note] : []), ...(lead ? [lead] : [])],
         table: table(v.columns.map((c) => c.head), v.recs.map((r) => v.columns.map((c) => nodeText(c.render(r)))), v.columns.map((c) => !!c.num)),
       });
     }
