@@ -106,6 +106,20 @@ function oldest(dates: unknown[]): string | undefined {
   return known.length ? fmtDay(Math.min(...known)) : undefined;
 }
 
+/** What went in, what it's worth now, and the gain between: the line above a section's rows. */
+function investedBar(invested: number, worth: number, money: (n: number) => ReactNode, signed: (n: number) => ReactNode) {
+  const gain = worth - invested;
+  return (
+    <div className={cx(PANEL, 'mb-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 py-2 text-[13px]')}>
+      <span>Invested <b className="font-semibold tabular-nums">{money(invested)}</b></span>
+      <span className="text-ink-3">worth <b className="font-semibold tabular-nums text-ink">{money(worth)}</b></span>
+      <Pill tone={tone(gain)}>{signed(gain)} · {signedPct(ret(gain, invested))}</Pill>
+    </div>
+  );
+}
+const inrBar = (invested: number, worth: number) =>
+  investedBar(invested, worth, (n) => <Amount value={n} />, (n) => <Amount value={n} signed />);
+
 export function buildViews(model: Model): View[] {
   const R = model.rows;
   // Funds held by more than one person
@@ -115,6 +129,7 @@ export function buildViews(model: Model): View[] {
       id: 'mf', group: 'Investments', name: 'Mutual funds', recs: R.mf, inr: sum(R.mf, 'current'), total: <Amount value={sum(R.mf, 'current')} />,
       // The oldest NAV in the list: the date the whole total is only as fresh as
       note: oldest(R.mf.map((r) => r.navDate)),
+      lead: R.mf.length > 0 && inrBar(sum(R.mf, 'invested'), sum(R.mf, 'current')),
       edit: editRow('mf'),
       reorder: 'mf',
       add: { kind: 'add', id: 'mf' },
@@ -140,6 +155,7 @@ export function buildViews(model: Model): View[] {
     view<RowOf<'equity'>>({
       id: 'equity', group: 'Investments', name: 'Equity', recs: R.equity, inr: sum(R.equity, 'currentInr'), total: <Amount value={sum(R.equity, 'currentInr')} />,
       note: oldest(R.equity.map((r) => r.navDate)),
+      lead: R.equity.length > 0 && inrBar(sum(R.equity, 'investedInr'), sum(R.equity, 'currentInr')),
       edit: editRow('equity'),
       reorder: 'equity',
       columns: [
@@ -493,7 +509,6 @@ function brokerView(model: Model, feed: BrokerFeed | null, id: 'etoro' | 'ibkr',
   const units = (r: Row) => (isNum(r.units) ? num(r.units, r.units % 1 ? 4 : 0) : '');
   const totalLocal = feed.total?.value ?? recs.reduce((a, r) => a + n0(r.value), 0);
   const investedLocal = feed.total?.invested ?? recs.reduce((a, r) => a + n0(r.invested), 0);
-  const gainLocal = totalLocal - investedLocal;
   const aedInr = n0(model.cells.fxAedInr?.value);
   const toInr = { USD: n0(model.cells.fxUsdAed?.value) * aedInr, AED: aedInr, INR: 1 }[cur] ?? 0;
   const sym = cur === 'USD' ? '$' : cur;
@@ -503,13 +518,7 @@ function brokerView(model: Model, feed: BrokerFeed | null, id: 'etoro' | 'ibkr',
     inr: toInr > 0 ? totalLocal * toInr : undefined,
     total: toInr > 0 ? <Amount value={totalLocal * toInr} /> : money(totalLocal),
     // The account in its own currency, as the broker shows it; the header total is in rupees
-    lead: (
-      <div className={cx(PANEL, 'mb-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 py-2 text-[13px]')}>
-        <span>Invested <b className="font-semibold tabular-nums">{money(investedLocal)}</b></span>
-        <span className="text-ink-3">worth <b className="font-semibold tabular-nums text-ink">{money(totalLocal)}</b></span>
-        <Pill tone={tone(gainLocal)}>{signed(gainLocal)} · {signedPct(ret(gainLocal, investedLocal))}</Pill>
-      </div>
-    ),
+    lead: investedBar(investedLocal, totalLocal, money, signed),
     columns: [
       { head: 'Holding', name: true, render: (r) => <>{text(r.symbol)}<div className="sub2">{String(r.name ?? '')}</div></> },
       { head: 'Type', render: (r) => text(r.type) },
