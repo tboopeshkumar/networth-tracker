@@ -108,6 +108,8 @@ function oldest(dates: unknown[]): string | undefined {
 
 export function buildViews(model: Model): View[] {
   const R = model.rows;
+  // Funds held by more than one person
+  const shared = new Set(R.mf.map((r) => String(r.fund)).filter((f, i, all) => all.indexOf(f) !== i));
   const views: View[] = [
     view<RowOf<'mf'>>({
       id: 'mf', group: 'Investments', name: 'Mutual funds', recs: R.mf, inr: sum(R.mf, 'current'), total: <Amount value={sum(R.mf, 'current')} />,
@@ -128,8 +130,11 @@ export function buildViews(model: Model): View[] {
         { head: 'NAV date', render: (r) => fmtDate(r.navDate) },
       ],
       card: (r) => ({
-        icon: <AmcBadge fund={r.fund} size={36} />, title: text(r.fund), value: inr(r.current), sub: join(r.holder, r.category, r.platform),
-        right: gain(r.pnl, r.invested), foot: <>Invested <Amount value={r.invested} /> · NAV {fmtDay(r.navDate)}</>,
+        // The fund's name already says its AMC and type; the holder only where two people hold the same fund.
+        // What went in sits beside what it has made.
+        icon: <AmcBadge fund={r.fund} size={36} />, title: text(r.fund), value: inr(r.current),
+        sub: <>{shared.has(String(r.fund)) && `${text(r.holder)} · `}Invested <Amount value={r.invested} /></>,
+        right: gain(r.pnl, r.invested), foot: `NAV ${fmtDay(r.navDate)}`,
       }),
     }),
     view<RowOf<'equity'>>({
