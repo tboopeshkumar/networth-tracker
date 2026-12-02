@@ -324,7 +324,7 @@ The app lists each holding under Holdings → Investments → eToro, and *Worth 
 
 ### Nightly record for "What changed"
 
-Invested capital and net worth move by themselves from one day to the next: AED holdings are converted at the day's rate, and cash, deposits and loans count at their current balance. `apps-script/DailyLog.gs` records every Net Worth line (invested and current) and the AED → INR rate into a `Daily Log` tab each night. The app compares the sheet as it is now with the last day recorded before today and lists what moved, under **What changed** on the dashboard. It only reads and writes the spreadsheet itself.
+Invested capital and net worth move by themselves from one day to the next: AED holdings are converted at the day's rate, and cash, deposits and loans count at their current balance. `apps-script/DailyLog.gs` records every Net Worth line (invested and current) and the AED → INR rate into a `Daily Log` tab each night. The app compares the sheet as it is now with the last day recorded before today and lists what moved, under **What changed** on the dashboard, split into what the market did and what the AED → INR move did. Overnight, before the morning feeds have moved anything, it shows the last full day instead: the last night's record against the one before. It only reads and writes the spreadsheet itself.
 
 1. In **Extensions → Apps Script**, add a script file, paste `DailyLog.gs`, and paste the updated `NavFeed.gs` (menu items). Save and reload the sheet.
 2. **Net Worth → Record daily log now**, then **Record daily log every night (11pm UAE)**.

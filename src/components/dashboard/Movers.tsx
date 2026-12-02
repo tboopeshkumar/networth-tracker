@@ -1,6 +1,6 @@
 import { IconChevronRight } from '@tabler/icons-react';
 import { useMemo } from 'react';
-import { changesSince, isPending, type Changes, type LineChange } from '../../lib/dailyLog';
+import { changesSince, isPending, lastDay, type Changes, type LineChange } from '../../lib/dailyLog';
 import { fmtDay, join, num, signedPct, todaySerial } from '../../lib/format';
 import type { ViewId } from '../../lib/links';
 import type { Model, NetWorthRow } from '../../lib/model';
@@ -28,12 +28,26 @@ function Delta({ value }: { value: number }) {
  * Shown only when the sheet keeps a Daily Log tab.
  */
 export function Movers({ model, linkOf, onDrill }: Props) {
-  const c = useMemo(() => changesSince(model), [model]);
+  const live = useMemo(() => changesSince(model), [model]);
+  // Overnight, before the morning feeds, nothing has moved since last night's record: show the last full day instead
+  const settled = useMemo(() => (live && !isPending(live) && !live.lines.length ? lastDay(model) : null), [live, model]);
+  const c = settled ?? live;
   if (c === null) return null;
   if (isPending(c)) {
     return (
       <FoldCard title="What changed" summary={`From ${fmtDay(c.pending)}, what moved since the day before`}>
         <p className="text-[13px] text-ink-2">The first daily record was taken today. From {fmtDay(c.pending)}, this shows what moved since the day before.</p>
+      </FoldCard>
+    );
+  }
+
+  if (c.until !== undefined) {
+    // One night's record to the next: that day's moves
+    const day = c.until - c.since === 1 ? `On ${fmtDay(c.until)}` : `${fmtDay(c.since)} → ${fmtDay(c.until)}`;
+    return (
+      <FoldCard title="What changed" summary={<>{day}: <b className="font-semibold text-ink"><Delta value={c.current} /></b> net worth · market <Delta value={c.market} /> · currency <Delta value={c.currency} /></>}>
+        <p className="mb-3 text-xs text-ink-3">Nothing has moved since the record of {fmtDay(c.until)}, so this is {c.until - c.since === 1 ? fmtDay(c.until) : `${fmtDay(c.since)} to ${fmtDay(c.until)}`}, record to record. Today’s moves show once the morning feeds update the sheet.</p>
+        <ChangeBody changes={c} linkOf={linkOf} onDrill={onDrill} listClass="-mb-4 overflow-hidden rounded-b-xl sm:-mb-5" />
       </FoldCard>
     );
   }

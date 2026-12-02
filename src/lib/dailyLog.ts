@@ -72,6 +72,8 @@ export interface LineChange {
 export interface Changes {
   /** the day being compared against */
   since: number;
+  /** the record compared with it, when that isn't the sheet as it is now */
+  until?: number;
   invested: number;
   current: number;
   moneyIn: number;
@@ -118,21 +120,38 @@ export function changesSince(model: Model, today = todaySerial(), back = 1): Cha
   if (!log.length) return null;
   const base = log.filter((d) => d.day <= today - back).at(-1);
   if (!base) return { pending: log[0].day + back };
+  const now = model.rows.networth.map((row) => ({ asset: String(row.asset), row, invested: n0(row.invested), current: n0(row.current) }));
+  return compare(base, now, n0(model.cells.fxAedInr?.value));
+}
 
-  const rateNow = n0(model.cells.fxAedInr?.value);
+/**
+ * The last full day the log has: the last night's record against the one
+ * before it. What "since yesterday" falls back to before the morning feeds
+ * have moved anything. `null` without two records to compare.
+ */
+export function lastDay(model: Model, today = todaySerial()): Changes | null {
+  const done = model.daily.filter((d) => d.day < today);
+  const [base, latest] = done.slice(-2);
+  if (!base || !latest) return null;
+  // The lines as they are now say where each one is held, and where it opens to
+  const rowOf = new Map(model.rows.networth.map((r) => [String(r.asset), r]));
+  const now = Object.entries(latest.lines).map(([asset, l]) => ({ asset, row: rowOf.get(asset) ?? null, invested: n0(l.invested), current: n0(l.current) }));
+  return { ...compare(base, now, n0(latest.rates['AED → INR'])), until: latest.day };
+}
+
+/** The lines as they were on `base` against `now`, each change split into its parts. */
+function compare(base: DaySnapshot, now: { asset: string; row: NetWorthRow | null; invested: number; current: number }[], rateNow: number): Changes {
   const rateThen = n0(base.rates['AED → INR']);
   const lines: LineChange[] = [];
   const seen = new Set<string>();
-  for (const row of model.rows.networth) {
-    const asset = String(row.asset);
+  for (const { asset, row, ...cur } of now) {
     seen.add(asset);
     const was = base.lines[asset];
-    const now = { invested: n0(row.invested), current: n0(row.current) };
     const then = { invested: n0(was?.invested), current: n0(was?.current) };
     // A line new since then: all of it is money put in, plus what it has made since
-    const parts = was ? split(then, now, row.location === 'UAE', rateThen, rateNow)
-      : { moneyIn: now.invested, market: now.current - now.invested, currency: 0 };
-    lines.push({ asset, row, status: was ? 'changed' : 'new', invested: now.invested - then.invested, current: now.current - then.current, ...parts });
+    const parts = was ? split(then, cur, row?.location === 'UAE', rateThen, rateNow)
+      : { moneyIn: cur.invested, market: cur.current - cur.invested, currency: 0 };
+    lines.push({ asset, row, status: was ? 'changed' : 'new', invested: cur.invested - then.invested, current: cur.current - then.current, ...parts });
   }
   for (const [asset, was] of Object.entries(base.lines)) {
     if (seen.has(asset)) continue;

@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'vitest';
 
 import { runChecks } from '../src/lib/checks';
-import { DAILY_TAB, changesSince, isPending, readDailyLog } from '../src/lib/dailyLog';
+import { DAILY_TAB, changesSince, isPending, lastDay, readDailyLog } from '../src/lib/dailyLog';
 import { isoToSerial, n0, type Cell } from '../src/lib/format';
 import { buildModel } from '../src/lib/model';
 import type { Fixture } from '../src/lib/demoSheets';
@@ -176,4 +176,40 @@ withFixture('each change is split into market, currency and money in, which add 
 
   for (const x of ch.lines) near(x.market + x.currency + x.moneyIn, x.current, `${x.asset} adds up`);
   near(ch.market + ch.currency + ch.moneyIn, ch.current, 'the totals add up');
+});
+
+withFixture('overnight, with nothing moved since the last record, the last full day is there to show', () => {
+  const plain = plainModel();
+  const rows = plain.rows.networth;
+  const rate = n0(plain.cells.fxAedInr?.value);
+  const uae = rows.find((r) => r.location === 'UAE' && n0(r.current) > 0)!;
+  const india = rows.find((r) => r.location === 'India' && n0(r.invested) !== n0(r.current))!;
+  // Last night's record is the sheet as it is now; the night before, the Indian line was 3,000 lower and the dirham 1% weaker
+  // (UAE lines worth the same in AED)
+  const record = (day: string, r: typeof rows[number], before: boolean): Cell[] =>
+    [day, String(r.asset), r.invested, before && r === india ? n0(r.current) - 3000 : before && r.location === 'UAE' ? n0(r.current) / 1.01 : r.current];
+  const m = withLog([
+    ...rows.map((r) => record('2026-05-08', r, true)), ['2026-05-08', 'Rate: AED → INR', '', rate / 1.01],
+    ...rows.map((r) => record('2026-05-09', r, false)), ['2026-05-09', 'Rate: AED → INR', '', rate],
+  ]);
+  const today = isoToSerial('2026-05-10');
+
+  const live = changesSince(m, today);
+  assert.ok(live && !isPending(live));
+  assert.equal(live.lines.length, 0, 'nothing has moved since last night');
+
+  const day = lastDay(m, today);
+  assert.ok(day);
+  assert.deepEqual([day.since, day.until], [isoToSerial('2026-05-08'), isoToSerial('2026-05-09')]);
+  const by = Object.fromEntries(day.lines.map((x) => [x.asset, x]));
+  const uaeMoved = rows.filter((r) => r.location === 'UAE' && Math.abs(n0(r.current) - n0(r.current) / 1.01) >= 1).map((r) => String(r.asset));
+  assert.ok(uaeMoved.includes(String(uae.asset)));
+  assert.deepEqual(Object.keys(by).sort(), [String(india.asset), ...uaeMoved].sort());
+  assert.equal(Math.round(by[String(india.asset)].market), 3000);
+  assert.ok(Math.abs(by[String(uae.asset)].currency - (n0(uae.current) - n0(uae.current) / 1.01)) < 0.5, 'the rate move, from the records\' own rates');
+  assert.ok(Math.abs(by[String(uae.asset)].market) < 0.5);
+  assert.equal(by[String(india.asset)].row?._key, india._key, 'a line opens to its section as now');
+
+  // Today's own record doesn't count, and one record alone has nothing to compare
+  assert.equal(lastDay(withLog(rows.map((r) => record('2026-05-09', r, false))), today), null);
 });
