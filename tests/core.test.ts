@@ -619,6 +619,37 @@ withFixture('reordering bank accounts moves whole rows within their table, and n
   await assert.rejects(execute(demo, stale), ConflictError);
 });
 
+for (const id of ['mf', 'equity'] as const) {
+  withFixture(`${id === 'mf' ? 'mutual funds' : 'equity holdings'} can be put in a chosen order too`, async () => {
+    const demo = new DemoSheets(fixture());
+    const { model, data } = await loadAll(demo);
+    const tbl = model.tables[id];
+    const tab = tbl.spec.tab;
+    const rows = model.rows[id];
+    assert.ok(rows.length > 2, 'the fixture has rows to move');
+    const belowBefore = JSON.stringify(demo.f.formulas[tab].slice(tbl.lastRow + 1));
+    const cells = (r: { _row: number }) => demo.f.formulas[tab][r._row].slice(tbl.minCol, tbl.maxCol + 1);
+    const contentOf = new Map(rows.map((r) => [r._key, JSON.stringify(cells(r))]));
+    const totalBefore = rows.reduce((a, r) => a + n0((r as Record<string, unknown>)[id === 'mf' ? 'current' : 'currentInr']), 0);
+
+    const keys = rows.map((r) => r._key);
+    const wanted = [keys.at(-1)!, ...keys.slice(0, -1)];
+    const { plan } = editorFor(model, data, { kind: 'reorder', id, keys: wanted }).build({});
+    assert.match(plan.title, id === 'mf' ? /Mutual funds/ : /Equity/);
+    // The review names each row by what it is, not a blank
+    assert.ok(plan.changes.every((c) => c.before.trim() && c.after.trim()));
+    await execute(demo, plan);
+
+    const after = (await loadAll(demo)).model;
+    assert.deepEqual(after.rows[id].map((r) => r._key), wanted, 'the new order');
+    for (const r of after.rows[id]) assert.equal(JSON.stringify(cells(r)), contentOf.get(r._key), `${r._key} kept its own cells`);
+    assert.equal(JSON.stringify(demo.f.formulas[tab].slice(tbl.lastRow + 1)), belowBefore, 'its total and everything below are untouched');
+    const totalAfter = after.rows[id].reduce((a, r) => a + n0((r as Record<string, unknown>)[id === 'mf' ? 'current' : 'currentInr']), 0);
+    assert.ok(Math.abs(totalAfter - totalBefore) < 0.01, 'the total is the same');
+    assert.equal(buildViews(after).find((v) => v.id === id)?.reorder, id, 'the section offers Arrange');
+  });
+}
+
 withFixture('deleting a bank account moves only its own table, and nothing below it', async () => {
   const demo = new DemoSheets(fixture());
   const { model, data } = await loadAll(demo);

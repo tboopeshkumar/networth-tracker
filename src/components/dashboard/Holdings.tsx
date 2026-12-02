@@ -184,11 +184,11 @@ function Arrange({ view: v, order, setOrder, onReview }: { view: View; order: st
   const icon = 'grid size-10 flex-none place-items-center rounded-md text-ink-3 hover:bg-sunk hover:text-ink';
   return (
     <div className="pb-1 pt-1">
-      <p className="mb-2 text-xs text-ink-2">Drag ☰ to put the accounts in the order you want, then review. The rows move in your sheet, so every device shows this order.</p>
+      <p className="mb-2 text-xs text-ink-2">Drag ☰ to put them in the order you want, then review. The rows move in your sheet, so every device shows this order.</p>
       <ol className={cx(PANEL, 'bg-surface', !drag && 'overflow-hidden', drag && 'select-none')}>
         {order.map((key, i) => {
           const c = v.card(byKey.get(key)!);
-          const label = String(byKey.get(key)!.account ?? '');
+          const label = typeof c.title === 'string' ? c.title : String(byKey.get(key)!.account ?? '');
           const held = drag?.from === i;
           return (
             <li

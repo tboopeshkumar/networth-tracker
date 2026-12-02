@@ -114,6 +114,7 @@ export function buildViews(model: Model): View[] {
       // The oldest NAV in the list: the date the whole total is only as fresh as
       note: oldest(R.mf.map((r) => r.navDate)),
       edit: editRow('mf'),
+      reorder: 'mf',
       add: { kind: 'add', id: 'mf' },
       holders: byHolder('current'),
       columns: [
@@ -135,6 +136,7 @@ export function buildViews(model: Model): View[] {
       id: 'equity', group: 'Investments', name: 'Equity', recs: R.equity, inr: sum(R.equity, 'currentInr'), total: <Amount value={sum(R.equity, 'currentInr')} />,
       note: oldest(R.equity.map((r) => r.navDate)),
       edit: editRow('equity'),
+      reorder: 'equity',
       columns: [
         { head: 'Account', name: true, render: (r) => <>{text(r.account)}<div className="sub2">{text(r.details)}</div></> },
         { head: 'Cur.', render: (r) => text(r.currency || 'INR') },

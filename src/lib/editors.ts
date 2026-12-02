@@ -53,7 +53,7 @@ export type EditRequest =
   | { kind: 'reorder'; id: ReorderableId; keys: string[] };
 
 /** Tables whose rows can be put in a chosen order, which is kept in the sheet itself. */
-export type ReorderableId = 'bankInr' | 'bankAed';
+export type ReorderableId = 'bankInr' | 'bankAed' | 'mf' | 'equity';
 
 /** Rows the app offers to delete: plain lists with nothing hanging off them. */
 export type RemovableRow = 'bankInr' | 'bankAed' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards';
@@ -602,14 +602,18 @@ function removeEditor(model: Model, id: RemovableRow | LedgerId, rec: Row | unde
 
 /* ---------- reordering rows ---------- */
 
+const REORDER_NAME: Record<ReorderableId, string> = { bankInr: 'Bank · INR', bankAed: 'Bank · AED', mf: 'Mutual funds', equity: 'Equity' };
+
 function reorderEditor(model: Model, id: ReorderableId, keys: string[]): EditorDef {
   const tbl = tableOf(model, id);
   if (!tbl) throw new Error('That table is no longer in the sheet. Refresh and try again.');
-  const title = id === 'bankAed' ? 'Reorder Bank · AED' : 'Reorder Bank · INR';
-  const name = (r: Row) => (r.holder ? `${String(r.account)} (${String(r.holder)})` : String(r.account));
+  const title = `Reorder ${REORDER_NAME[id]}`;
+  // How a row is named in the review: what it is, and whose or where
+  const [what, whose] = id === 'mf' ? ['fund', 'holder'] : id === 'equity' ? ['account', 'details'] : ['account', 'holder'];
+  const name = (r: Row) => (r[whose] ? `${String(r[what])} (${String(r[whose])})` : String(r[what]));
   return {
     title,
-    hint: `Moves the rows of this table on ${tbl.spec.tab} into the order you chose. Each row keeps its own cells, and anything referring to them follows; the table beside it and the total stay as they are.`,
+    hint: `Moves the rows of this table on ${tbl.spec.tab} into the order you chose. Each row keeps its own cells, and anything referring to them follows; ${tbl.spec.sideBySide ? 'the table beside it and the total stay as they are' : 'the total stays as it is'}.`,
     fields: [],
     build() {
       return { plan: planReorder(model, id, keys, title, name), warn: [] };
