@@ -39,6 +39,11 @@
 const IBKR_TAB = 'IBKR Feed';
 const IBKR_DEPOSITS_TAB = 'IBKR Deposits';
 const IBKR_COSTS_TAB = 'IBKR Costs';
+// How long a refresh waits for IBKR to generate the statement, and how long a
+// statement it gave up on is collected by the next refresh
+const IBKR_WAIT = 3 * 60 * 1000;
+const IBKR_PENDING = 'IBKR_FLEX_PENDING';
+const IBKR_PENDING_FOR = 30 * 60 * 1000;
 const IBKR_FLEX = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService';
 
 /* ---------- token ---------- */
@@ -77,23 +82,41 @@ function fetchFlexStatement_() {
   const query = p.getProperty('IBKR_FLEX_QUERY');
   if (!token || !query) throw new Error('No IBKR token yet. Use Net Worth → Set IBKR token.');
 
-  const sent = flexGet_('SendRequest', { t: token, q: query });
-  if (flexText_(sent, 'Status') !== 'Success') {
-    throw new Error('IBKR refused the request (' + flexText_(sent, 'ErrorCode') + '): ' + flexText_(sent, 'ErrorMessage')
-      + '. An expired token needs a new one from Flex Web Service Configuration, then Set IBKR token.');
+  // A statement a refresh gave up waiting for is collected by the next one,
+  // rather than asking IBKR to start another
+  const [pendingRef, pendingAt] = String(p.getProperty(IBKR_PENDING) || '').split('|');
+  const reuse = pendingRef && Date.now() - Number(pendingAt) < IBKR_PENDING_FOR;
+  let ref = reuse ? pendingRef : '';
+  if (!ref) {
+    const sent = flexGet_('SendRequest', { t: token, q: query });
+    if (flexText_(sent, 'Status') !== 'Success') {
+      throw new Error('IBKR refused the request (' + flexText_(sent, 'ErrorCode') + '): ' + flexText_(sent, 'ErrorMessage')
+        + '. An expired token needs a new one from Flex Web Service Configuration, then Set IBKR token.');
+    }
+    ref = flexText_(sent, 'ReferenceCode');
+    p.setProperty(IBKR_PENDING, ref + '|' + Date.now());
   }
-  const ref = flexText_(sent, 'ReferenceCode');
 
-  // The statement takes a few seconds (longer in market hours) to generate
-  for (let attempt = 0; attempt < 8; attempt++) {
-    Utilities.sleep(attempt ? 5000 : 3000);
+  // The statement takes seconds, or minutes with a year of trades in it
+  for (let attempt = 0, waited = 0; waited < IBKR_WAIT; attempt++) {
+    // Straight away for the one left from last time; then 5s, 10s, 15s, 20s, 20s…
+    const wait = attempt || !reuse ? Math.min(5000 * (attempt + (reuse ? 0 : 1)), 20000) : 0;
+    Utilities.sleep(wait);
+    waited += wait || 1000;
     const got = flexGet_('GetStatement', { t: token, q: ref });
-    if (got.getName() === 'FlexQueryResponse') return got;
+    if (got.getName() === 'FlexQueryResponse') {
+      p.deleteProperty(IBKR_PENDING);
+      return got;
+    }
     const code = flexText_(got, 'ErrorCode');
     // 1019: generation in progress; 1018: too many requests, try shortly
-    if (code !== '1019' && code !== '1018') throw new Error('IBKR statement failed (' + code + '): ' + flexText_(got, 'ErrorMessage'));
+    if (code === '1019' || code === '1018') continue;
+    p.deleteProperty(IBKR_PENDING);
+    // The one left from last time has expired: start a new one
+    if (reuse) return fetchFlexStatement_();
+    throw new Error('IBKR statement failed (' + code + '): ' + flexText_(got, 'ErrorMessage'));
   }
-  throw new Error('IBKR took too long to generate the statement; try Refresh IBKR now again in a minute.');
+  throw new Error('IBKR is still generating the statement. It will be collected by the next refresh: try Refresh IBKR now again in a few minutes.');
 }
 
 /* ---------- building the rows ---------- */

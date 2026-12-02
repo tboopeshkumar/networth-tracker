@@ -52,7 +52,7 @@ class Sheet {
 type Fetch = (url: string) => { code?: number; text?: string };
 
 /** All the scripts loaded together, as Apps Script would, over the given sheets and web. */
-function scripts(sheets: Record<string, Sheet>, fetch: Fetch) {
+function scripts(sheets: Record<string, Sheet>, fetch: Fetch, props: Record<string, string> = {}) {
   const ctx: Record<string, unknown> = {
     SpreadsheetApp: {
       getActive: () => ({ getSheetByName: (n: string) => sheets[n] ?? null, insertSheet: (n: string) => (sheets[n] = new Sheet()), toast() {} }),
@@ -60,7 +60,17 @@ function scripts(sheets: Record<string, Sheet>, fetch: Fetch) {
     },
     UrlFetchApp: { fetch: (url: string) => { const r = fetch(url); return { getResponseCode: () => r.code ?? 200, getContentText: () => r.text ?? '' }; } },
     Utilities: { formatDate: (d: Date, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d), sleep() {}, getUuid: () => 'id' },
-    PropertiesService: { getUserProperties: () => ({ getProperty: () => 'key' }) },
+    // Every key and token is 'key'; what a script saves for itself starts empty
+    PropertiesService: { getUserProperties: () => ({
+      getProperty: (k: string) => (k in props ? props[k] : /PENDING/.test(k) ? null : 'key'),
+      setProperty: (k: string, v: string) => { props[k] = v; },
+      deleteProperty: (k: string) => { delete props[k]; },
+    }) },
+    // Just enough XML for the Flex Web Service's replies: <Root><Child>text</Child></Root>
+    XmlService: { parse: (text: string) => ({ getRootElement: () => {
+      const name = /^\s*<(\w+)/.exec(text)?.[1] ?? '';
+      return { getName: () => name, getChild: (c: string) => { const m = new RegExp(`<${c}>([^<]*)</${c}>`).exec(text); return m ? { getText: () => m[1] } : null; } };
+    } }) },
     console: { warn() {}, log() {} },
   };
   const code = ['NavFeed', 'RatesFeed', 'EtoroFeed', 'IbkrFeed', 'DailyLog']
@@ -323,6 +333,41 @@ test('IBKR: what the account is charged is kept in its own tab, in the base curr
   runInNewContext('refreshIbkr()', s);
   assert.deepEqual(tab().map((r) => r[3]), ['32', '31', '31', '23', '24', '21', '27', '41']);
   assert.equal(status(sheets, 'IBKR')?.[1], 'OK');
+});
+
+test('IBKR: a slow statement is waited for; one still not ready is collected by the next refresh', () => {
+  const props: Record<string, string> = {};
+  const asked: string[] = [];
+  let busy = 0;
+  const web: Fetch = (url) => {
+    const step = /FlexWebService\/(\w+)/.exec(url)?.[1] ?? '';
+    asked.push(step);
+    if (step === 'SendRequest') return { text: '<FlexStatementResponse><Status>Success</Status><ReferenceCode>R1</ReferenceCode></FlexStatementResponse>' };
+    return { text: busy-- > 0 ? '<FlexStatementResponse><Status>Warn</Status><ErrorCode>1019</ErrorCode></FlexStatementResponse>' : '<FlexQueryResponse/>' };
+  };
+  const s = scripts({}, web, props);
+
+  // Two minutes of "still generating" is waited out
+  busy = 8;
+  assert.equal(s.fetchFlexStatement_().getName(), 'FlexQueryResponse');
+  assert.equal(props.IBKR_FLEX_PENDING, undefined);
+
+  // Longer than the wait: the request is kept, and the next refresh asks for it without starting another
+  busy = 100;
+  asked.length = 0;
+  assert.throws(() => s.fetchFlexStatement_(), /still generating/);
+  assert.match(props.IBKR_FLEX_PENDING, /^R1\|/);
+  busy = 0;
+  asked.length = 0;
+  assert.equal(s.fetchFlexStatement_().getName(), 'FlexQueryResponse');
+  assert.deepEqual(asked, ['GetStatement'], 'collected straight away');
+  assert.equal(props.IBKR_FLEX_PENDING, undefined);
+
+  // One kept from hours ago isn't used
+  props.IBKR_FLEX_PENDING = 'OLD|' + (Date.now() - 2 * 3600e3);
+  asked.length = 0;
+  s.fetchFlexStatement_();
+  assert.equal(asked[0], 'SendRequest');
 });
 
 test('IBKR: an empty statement is refused and the tab kept', () => {
