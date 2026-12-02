@@ -169,7 +169,7 @@ function Line({ change: x, link, onDrill }: { change: LineChange; link: ViewId |
       <span className="text-right font-semibold"><Delta value={x.current} /></span>
     </>
   );
-  const row = cx(GRID, 'w-full border-b border-grid px-4 py-2.5 text-left last:border-0 sm:px-5');
+  const row = cx(GRID, 'w-full px-4 py-2.5 text-left odd:bg-zebra sm:px-5');
   return link
     ? <button type="button" className={cx(row, 'group/line cursor-pointer transition-colors hover:bg-sunk')} onClick={() => onDrill(link)}>{body}</button>
     : <div className={row}>{body}</div>;
