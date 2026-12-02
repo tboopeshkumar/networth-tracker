@@ -274,6 +274,7 @@ In the app, open *Rates & other inputs* → **AED → INR** → *Live rate from 
 | AED → INR | Google Finance USD → INR ÷ 3.6725 (the AED peg) |
 | Gold 24K UAE (AED/g) | Gulf News, UAE gold: the live 24 Carat price, which dealers' buyback prices track most closely (else the latest of the day's Dubai retail rates) |
 | Gold 22K UAE (AED/g) | The same page's 22 Carat price, as published; shown under *Rates & other inputs* for reference |
+| Silver UAE (AED/oz) | gold-api.com's world spot silver price (XAG, US dollars per troy ounce) × 3.6725; shown under *Rates & other inputs* as *Silver spot* |
 
 1. In **Extensions → Apps Script**, add a script file, paste `RatesFeed.gs` in, and also paste the updated `NavFeed.gs` (it adds the menu items). Save and reload the sheet.
 2. **Net Worth** menu → **Refresh gold & AED rates now**. The first run asks you to approve fetching from the web.
@@ -281,6 +282,7 @@ In the app, open *Rates & other inputs* → **AED → INR** → *Live rate from 
 4. Point the cells at the feed: the gold rate cell `=VLOOKUP("Gold 22C (₹/g)",'Rates Feed'!A:B,2,FALSE)` and the AED → INR cell `=VLOOKUP("AED → INR",'Rates Feed'!A:B,2,FALSE)`.
 5. To price sovereign gold bonds from the same feed, set each row's *Market Value* to `=D5*VLOOKUP("Gold 999 (₹/g)",'Rates Feed'!A:B,2,FALSE)` (D is Qty (g)) and its *Value Date* to `=INT(VLOOKUP("Gold 999 (₹/g)",'Rates Feed'!A:D,4,FALSE))`. That values them at redemption basis, which is below their exchange price when SGBs trade at a premium.
 6. To price UAE gold from the feed, set the *Value* row under the Gold (UAE) summary (the price per gram) to the 24K rate less the dealer's buyback spread, e.g. 2.5%: `=ROUND(VLOOKUP("Gold 24K UAE (AED/g)",'Rates Feed'!A:B,2,FALSE)*(1-2.5%),2)`, and its *Valued on* to `=INT(VLOOKUP("Gold 24K UAE (AED/g)",'Rates Feed'!A:D,4,FALSE))`. The app shows the price under Holdings → Gold (UAE), as a daily rate rather than one to type.
+7. To price UAE silver the same way, set the sell price row under the Silver (UAE) summary (*Sell price*, or *Last sell price ref (per oz)*) to the spot rate times the bank's ratio: divide the sell price in the bank's app by the *Silver spot* the same day, e.g. 54.7%: `=ROUND(VLOOKUP("Silver UAE (AED/oz)",'Rates Feed'!A:B,2,FALSE)*54.7%,2)`, and its *Valued on* to `=INT(VLOOKUP("Silver UAE (AED/oz)",'Rates Feed'!A:D,4,FALSE))`. The price then shows under Holdings → Silver (UAE).
 
 A rate cell that reads from the feed (the AED → INR rate, the gold price) has an Edit that corrects the rate's last fetched value: its value in `Rates Feed` and its latest day in `Rates History`. The cells keep their formulas and follow it, and the next daily refresh fetches a new value as usual.
 
@@ -296,7 +298,7 @@ A `Credit Cards` tab headed **Card | Type | Limit (AED)**, one row per card, sho
 
 ### Price history
 
-`RatesFeed.gs` also keeps a `Rates History` tab: one row per day with AED → INR, Gold 22C and Gold 999. Its first run fills in about a month at once (Gulf News lists 30 days of 22C prices, and Google Finance has past USD → INR closes); after that each daily refresh adds a row, and rows older than 400 days are removed. The app charts the last 30 days under **Price movements**: the AED → INR rate, and the gold valuation (your grams × that day's 22C rate). No setup beyond pasting the updated `RatesFeed.gs` and running **Refresh gold & AED rates now** once.
+`RatesFeed.gs` also keeps a `Rates History` tab: one row per day with AED → INR, Gold 22C and Gold 999. Its first run fills in about a month at once (Gulf News lists 30 days of 22C prices, and Google Finance has past USD → INR closes); after that each daily refresh adds a row, and rows older than 400 days are removed. The app charts the last 30 days under **Price movements**: the AED → INR rate, and the UAE 22K gold price. The UAE gold and silver rates are kept there too. No setup beyond pasting the updated `RatesFeed.gs` and running **Refresh gold & AED rates now** once.
 
 ### Daily NPS NAVs
 

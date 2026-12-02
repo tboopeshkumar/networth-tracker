@@ -223,6 +223,22 @@ test('Rates: UAE 24K gold is the latest of the day\'s prices, or yesterday\'s be
   assert.equal(asked, 1, 'the page is fetched once for both');
 });
 
+test('Rates: silver is gold-api.com\'s dollar spot price, in AED at the peg, dated by its own day', () => {
+  const s = scripts({}, () => ({}));
+  const r = JSON.parse(JSON.stringify(s.parseSilver_('{"currency":"USD","name":"Silver","price":44.418499,"symbol":"XAG","updatedAt":"2026-12-02T17:51:15Z"}')));
+  assert.deepEqual(r, { value: 163.13, ymd: [2026, 12, 2], source: 'gold-api.com (spot)' });
+  assert.throws(() => s.parseSilver_('<html>busy</html>'), /other than JSON/);
+  assert.throws(() => s.parseSilver_('{"currency":"EUR","price":40}'), /no silver price/);
+
+  // In the feed: its own row, added the first time; a failed fetch leaves the other rates alone
+  const sheets = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['AED → INR', 26.1, 's', 'x', 'x']]) };
+  const t = scripts(sheets, (url) => (url === 'https://api.gold-api.com/price/XAG' ? { text: '{"currency":"USD","price":44.418499,"updatedAt":"2026-12-02T17:51:15Z"}' } : { code: 500 }));
+  t.fetchAedInr_ = () => ({ value: 26.2, ymd: null, source: 'Google Finance' });
+  t.fetchAedHistory_ = () => [];
+  runInNewContext('refreshRates()', t);
+  assert.deepEqual(sheets['Rates Feed'].rows.find((x) => x[0] === 'Silver UAE (AED/oz)')?.slice(1, 4), [163.13, 'gold-api.com (spot)', '=DATE(2026,12,2)']);
+});
+
 test('Rates History: the first run fills in the month, later runs add days without dropping any', () => {
   const sheets: Record<string, Sheet> = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['Gold 22C (₹/g)', 13600, 's', 'x', 'x'], ['Gold 999 (₹/g)', 14800, 's', 'x', 'x'], ['AED → INR', 26.1, 's', 'x', 'x']]) };
   const s = scripts(sheets, () => ({ code: 500 }));
@@ -234,12 +250,12 @@ test('Rates History: the first run fills in the month, later runs add days witho
 
   const tab = () => sheets['Rates History'].rows.filter((r) => r.some((v) => v !== ''));
   const head = tab()[0];
-  assert.deepEqual(head, ['Date', 'AED → INR', 'Gold 22C (₹/g)', 'Gold 999 (₹/g)', 'Gold 24K UAE (AED/g)', 'Gold 22K UAE (AED/g)']);
+  assert.deepEqual(head, ['Date', 'AED → INR', 'Gold 22C (₹/g)', 'Gold 999 (₹/g)', 'Gold 24K UAE (AED/g)', 'Gold 22K UAE (AED/g)', 'Silver UAE (AED/oz)']);
   const byDay = () => Object.fromEntries(tab().slice(1).map((r) => [r[0], r.slice(1)]));
   const days = byDay();
   assert.deepEqual(Object.keys(days), [...Object.keys(days)].sort(), 'in date order');
-  assert.deepEqual(days['2026-09-19'], ['', 14285, '', '', ''], 'a month back, from the page');
-  assert.deepEqual(days['2026-10-17'], [26.08, 13560, 14765, '', '']);
+  assert.deepEqual(days['2026-09-19'], ['', 14285, '', '', '', ''], 'a month back, from the page');
+  assert.deepEqual(days['2026-10-17'], [26.08, 13560, 14765, '', '', '']);
   assert.equal(days['2026-10-16'][0], 26.05);
 
   // A later run whose AED history fails: what's there stays, the day's values are added
@@ -247,7 +263,7 @@ test('Rates History: the first run fills in the month, later runs add days witho
   s.fetchGold22_ = () => ({ value: 13500, ymd: [2026, 10, 19], source: 'Gulf News', history: [{ ymd: [2026, 10, 19], value: 13500 }] });
   runInNewContext('refreshRates()', s);
   const later = byDay();
-  assert.deepEqual(later['2026-09-19'], ['', 14285, '', '', '']);
+  assert.deepEqual(later['2026-09-19'], ['', 14285, '', '', '', '']);
   assert.equal(later['2026-10-16'][0], 26.05);
   assert.equal(later['2026-10-19'][1], 13500);
   assert.equal(status(sheets, 'Gold & AED rates')?.[1], 'Warning', 'the missing history is reported');

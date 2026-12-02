@@ -12,7 +12,7 @@ import { test } from 'vitest';
 
 import { accessFor } from '../src/lib/access';
 import { DemoSheets, shiftRows, type Fixture } from '../src/lib/demoSheets';
-import { isNum, n0, type Cell } from '../src/lib/format';
+import { fmtDay, isNum, n0, type Cell } from '../src/lib/format';
 import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
 import { editorFor } from '../src/lib/editors';
 import { feedRateFor, readRatesFeed } from '../src/lib/ratesFeed';
@@ -902,6 +902,33 @@ withFixture('a daily rate\'s Edit corrects the last fetched value in the Rates F
   assert.equal(after.model.ratesFeed.find((r) => r.label === 'AED → INR')?.value, 26.3);
   assert.equal(after.model.rateHistory['AED → INR'].at(-1)?.value, 26.3);
   assert.equal(after.model.cells.fxAedInr?.formula, formula, 'the cell that uses the rate is untouched');
+});
+
+withFixture('silver priced from the daily spot rate: the price line and its Edit go to the rate, dated in the header', async () => {
+  const f = fixture();
+  const { model: m0 } = await loadAll(new DemoSheets(fixture()));
+  const S0 = m0.summaries.silverUae;
+  if (!S0) return;
+  const tab = 'Silver (UAE)';
+  // "Last sell price ref (per oz)", as the sheet words it, read from the feed's made-up spot price
+  const row = S0.sellPrice?.row ?? Math.max(...[S0.investedAed.row, S0.currentAed.row, S0.asOf?.row].map(n0)) + 1;
+  const label = S0.asOfLabel?.col ?? 1;
+  for (const g of [f.values[tab], f.formulas[tab]]) { while (g.length <= row) g.push([]); g[row][label] = 'Last sell price ref (per oz)'; g[row][S0.currentAed.col] = 89.24; }
+  f.formulas[tab][row][S0.currentAed.col] = '=ROUND(VLOOKUP("Silver UAE (AED/oz)",\'Rates Feed\'!A:B,2,FALSE)*54.7%,2)';
+  const day = 46358;
+  for (const g of [f.values['Rates Feed'], f.formulas['Rates Feed']]) g.push(['Silver UAE (AED/oz)', 163.13, 'gold-api.com (spot)', day, day]);
+
+  const { model } = await loadAll(new DemoSheets(f));
+  const S = model.summaries.silverUae!;
+  assert.equal(S.sellPrice?.row, row, 'the price row is found by its label');
+  const v = buildViews(model).find((x) => x.id === 'silverUae')!;
+  assert.deepEqual(v.valuation?.edit, { kind: 'feed', label: 'Silver UAE (AED/oz)' }, 'Edit corrects the fetched rate, not the formula');
+  assert.equal(v.note, fmtDay(day));
+
+  // Typed in instead: the cell itself, dated by "Valued on"
+  f.formulas[tab][row][S0.currentAed.col] = 89.24;
+  const typed = buildViews((await loadAll(new DemoSheets(f))).model).find((x) => x.id === 'silverUae')!;
+  assert.deepEqual(typed.valuation?.edit, { kind: 'cell', path: 'summaries.silverUae.sellPrice' });
 });
 
 withFixture('metal purchase turns the typed summary into a growing SUM', async () => {

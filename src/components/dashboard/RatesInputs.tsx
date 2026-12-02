@@ -40,7 +40,11 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
   // UAE 22K gold as Gulf News publishes it, for reference; the holding's own sell price is under Holdings → Gold (UAE)
   const gold22 = model.ratesFeed.find((f) => f.label === 'Gold 22K UAE (AED/g)');
   if (isNum(gold22?.value)) tiles.push({ label: 'Gold 22K (UAE)', value: `AED ${price2(gold22.value)}`, note: `Daily · ${fmtDay(gold22.rateDate)} · per g`, live: true, feed: gold22.label });
-  if (S.silverUae?.sellPrice) {
+  // Silver's world spot price likewise; the holding's sell price is under Holdings → Silver (UAE).
+  // A sheet that types its silver price, without the feed, still edits it here.
+  const silver = model.ratesFeed.find((f) => f.label === 'Silver UAE (AED/oz)');
+  if (isNum(silver?.value)) tiles.push({ label: 'Silver spot', value: `AED ${price2(silver.value)}`, note: `Daily · ${fmtDay(silver.rateDate)} · per oz`, live: true, feed: silver.label });
+  else if (S.silverUae?.sellPrice) {
     tiles.push({ label: 'Silver sell price', value: `AED ${num(S.silverUae.sellPrice.value)}`, note: dated(S.silverUae.asOf?.value, 'per oz', `per oz · ${num(S.silverUae.qty.value)} oz held`), path: 'summaries.silverUae.sellPrice' });
   }
 

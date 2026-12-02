@@ -276,9 +276,9 @@ export function buildViews(model: Model): View[] {
         lead: isNum(invested) && invested > 0 && isNum(worth)
           ? <InvestedWorth invested={invested} worth={worth} money={(n) => `AED ${num(n, 0)}`} />
           : undefined,
-        valuation: id === 'goldUae' && model.summaries.goldUae ? { line: goldPriceLine(model), edit: goldPriceEdit(model) } : undefined,
+        valuation: S ? { line: metalPriceLine(model, id), edit: metalPriceEdit(model, id) } : undefined,
         // The day the price is from, in the header, as the investment sections show theirs
-        note: id === 'goldUae' ? goldPriceDay(model) : undefined,
+        note: metalPriceDay(model, id),
         columns: [
           { head: 'Bought', render: (r) => fmtDate(r.date) },
           { head: 'Source', render: (r) => text(r.source) },
@@ -566,9 +566,9 @@ function costsLine(model: Model, invested: number) {
   );
 }
 
-/** The day the UAE gold's price is from: the daily rate's, or the typed one's "Valued on". */
-function goldPriceDay(model: Model): string | undefined {
-  const S = model.summaries.goldUae;
+/** The day a UAE metal's price is from: the daily rate's, or the typed one's "Valued on". */
+function metalPriceDay(model: Model, id: 'goldUae' | 'silverUae'): string | undefined {
+  const S = model.summaries[id];
   if (!S) return undefined;
   const daily = feedRateFor(model.ratesFeed, S.sellPrice?.formula);
   const day = daily ? daily.rateDate : S.asOf?.value;
@@ -576,28 +576,30 @@ function goldPriceDay(model: Model): string | undefined {
 }
 
 /**
- * What the UAE gold is valued at: its sell price per gram, refreshed daily
- * from the Rates Feed or typed, or, without a price row, the typed value.
+ * What a UAE metal is valued at: its sell price per gram or ounce, refreshed
+ * daily from the Rates Feed or typed, or, without a price row, the typed value.
  */
-function goldPriceLine(model: Model) {
-  const S = model.summaries.goldUae;
+function metalPriceLine(model: Model, id: 'goldUae' | 'silverUae') {
+  const S = model.summaries[id];
   if (!S) return null;
   return (
     <div className="px-1 text-xs text-ink-3">
       {S.sellPrice
-        ? <>Sell price <b className="font-semibold text-ink tabular-nums">AED {price2(S.sellPrice.value)}</b>/g</>
+        ? <>Sell price <b className="font-semibold text-ink tabular-nums">AED {price2(S.sellPrice.value)}</b>/{id === 'goldUae' ? 'g' : 'oz'}</>
         : <>Valued at <b className="font-semibold text-ink tabular-nums">AED {num(S.currentAed.value)}</b></>}
     </div>
   );
 }
 
 /** Edit beside that line: the daily rate's last fetched value, or the typed price or value. */
-function goldPriceEdit(model: Model): EditRequest | undefined {
-  const S = model.summaries.goldUae;
+function metalPriceEdit(model: Model, id: 'goldUae' | 'silverUae'): EditRequest | undefined {
+  const S = model.summaries[id];
   if (!S) return undefined;
   const daily = feedRateFor(model.ratesFeed, S.sellPrice?.formula);
   if (daily) return { kind: 'feed', label: daily.label };
-  return { kind: 'cell', path: S.sellPrice ? 'summaries.goldUae.sellPrice' : 'summaries.goldUae.currentAed' };
+  if (S.sellPrice) return { kind: 'cell', path: `summaries.${id}.sellPrice` };
+  // Silver's value is worked out from its price: without a price row there is nothing typed to edit
+  return id === 'goldUae' ? { kind: 'cell', path: 'summaries.goldUae.currentAed' } : undefined;
 }
 
 export const JEWELLERY_GROUP = 'Jewellery · not in net worth';

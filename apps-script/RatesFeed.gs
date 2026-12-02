@@ -16,9 +16,14 @@
  * there too. The 24K rate can price gold
  * held in the UAE; a dealer buys back a little under it, e.g. 2.5% less:
  *   =ROUND(VLOOKUP("Gold 24K UAE (AED/g)", 'Rates Feed'!A:B, 2, FALSE) * (1 - 2.5%), 2)
+ * Silver's world spot price, in AED per troy ounce, is there too
+ * (gold-api.com's XAG price in dollars, at the dirham's 3.6725 peg). A bank's
+ * sell price tracks it at a steady ratio; work that out once from the bank's
+ * app and price silver from it, e.g.
+ *   =ROUND(VLOOKUP("Silver UAE (AED/oz)", 'Rates Feed'!A:B, 2, FALSE) * 54.7%, 2)
  * Each day's rates are also kept in a "Rates History" tab, one row per day:
  *   A Date (text, yyyy-mm-dd)   B AED → INR   C Gold 22C (₹/g)   D Gold 999 (₹/g)
- *   E Gold 24K UAE (AED/g)   F Gold 22K UAE (AED/g)
+ *   E Gold 24K UAE (AED/g)   F Gold 22K UAE (AED/g)   G Silver UAE (AED/oz)
  * The first run fills in about a month at once: Gulf News lists 30 days of
  * 22C prices, and Google Finance has past USD → INR closes. The web app
  * charts it. Rows older than 400 days are removed.
@@ -35,12 +40,15 @@ const GOLD999_LABEL = 'Gold 999 (₹/g)';
 const AED_LABEL = 'AED → INR';
 const GOLD_UAE_LABEL = 'Gold 24K UAE (AED/g)';
 const GOLD22_UAE_LABEL = 'Gold 22K UAE (AED/g)';
+const SILVER_UAE_LABEL = 'Silver UAE (AED/oz)';
 const GOLD_URL = 'https://gulfnews.com/gold-forex/india-gold-prices';
 const GOLD_UAE_URL = 'https://gulfnews.com/gold-forex';
 const IBJA_URL = 'https://ibjarates.com/';
+const SILVER_URL = 'https://api.gold-api.com/price/XAG';
 const AED_USD_PEG = 3.6725;
 const HISTORY_TAB = 'Rates History';
-const HISTORY_LABELS = [AED_LABEL, GOLD_LABEL, GOLD999_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL];
+const RATE_LABELS = [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL, SILVER_UAE_LABEL];
+const HISTORY_LABELS = [AED_LABEL, GOLD_LABEL, GOLD999_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL, SILVER_UAE_LABEL];
 const HISTORY_KEEP_DAYS = 400;
 // The rates are Indian ones, refreshed on an IST schedule: their days are IST days
 const RATES_ZONE = 'Asia/Kolkata';
@@ -51,7 +59,7 @@ function setupRatesFeed() {
   if (!sh) sh = ss.insertSheet(RATES_TAB);
   sh.getRange(1, 1, 1, RATES_HEADERS.length).setValues([RATES_HEADERS]).setFontWeight('bold');
   sh.setFrozenRows(1);
-  for (const label of [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL]) rateRow_(sh, label);
+  for (const label of RATE_LABELS) rateRow_(sh, label);
   sh.getRange('D:D').setNumberFormat('d mmm yyyy');
   sh.getRange('E:E').setNumberFormat('d mmm yyyy h:mm');
   return sh;
@@ -89,7 +97,7 @@ function refreshAedRate() {
  * when every rate fails does the run count as an error.
  */
 function refreshRates_(warn, labels) {
-  const only = labels || [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL];
+  const only = labels || RATE_LABELS;
   const sh = SpreadsheetApp.getActive().getSheetByName(RATES_TAB) || setupRatesFeed();
   const today = Utilities.formatDate(new Date(), RATES_ZONE, 'yyyy-MM-dd');
   // label → { 'yyyy-mm-dd': value }, for the Rates History tab
@@ -123,6 +131,7 @@ function refreshRates_(warn, labels) {
   const uae = (carat) => () => parseGoldUae_(uaePage = uaePage || fetchGoldUaePage_(), carat);
   if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, uae(24));
   if (only.includes(GOLD22_UAE_LABEL)) put(GOLD22_UAE_LABEL, uae(22));
+  if (only.includes(SILVER_UAE_LABEL)) put(SILVER_UAE_LABEL, fetchSilverUae_);
   if (!fresh) throw new Error('No rate could be refreshed, so the previous ones were kept.');
 
   if (only.includes(AED_LABEL)) try {
@@ -283,6 +292,28 @@ function parseGoldUae_(html, carat) {
     }
   }
   throw new Error(k + ' Carat price not found in the UAE gold rates on the Gulf News page');
+}
+
+/* ---------- Silver, world spot in AED (gold-api.com) ---------- */
+
+function fetchSilverUae_() {
+  const res = UrlFetchApp.fetch(SILVER_URL, { muteHttpExceptions: true, followRedirects: true });
+  if (res.getResponseCode() !== 200) throw new Error('gold-api.com returned HTTP ' + res.getResponseCode());
+  return parseSilver_(res.getContentText());
+}
+
+/**
+ * The XAG spot price, in US dollars per troy ounce, as AED at the peg. The
+ * day is the price's own, in RATES_ZONE like the other rates.
+ */
+function parseSilver_(json) {
+  let j;
+  try { j = JSON.parse(json); } catch (e) { throw new Error('gold-api.com sent something other than JSON'); }
+  const usd = Number(j && j.price);
+  if (!(usd > 0) || (j.currency && j.currency !== 'USD')) throw new Error('no silver price in dollars from gold-api.com');
+  const at = j.updatedAt ? new Date(j.updatedAt) : null;
+  const ymd = at && !isNaN(at) ? Utilities.formatDate(at, RATES_ZONE, 'yyyy-M-d').split('-').map(Number) : null;
+  return { value: Math.round(usd * AED_USD_PEG * 100) / 100, ymd, source: 'gold-api.com (spot)' };
 }
 
 /* ---------- 999 gold, India (IBJA) ---------- */
