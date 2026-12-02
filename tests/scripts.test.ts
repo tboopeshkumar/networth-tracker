@@ -165,6 +165,22 @@ test('Rates: a failed source or a far-off value keeps the previous rate', () => 
   assert.equal(status(sheets, 'Gold & AED rates')?.[1], 'Warning');
 });
 
+test('Rates: the early-morning run refreshes only the AED rate, and leaves gold for the 11am run', () => {
+  const sheets = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['Gold 22C (₹/g)', 10000, 's', 'x', 'x'], ['Gold 999 (₹/g)', 12000, 's', 'x', 'x'], ['AED → INR', 26.1, 's', 'x', 'x']]) };
+  const s = scripts(sheets, () => ({ code: 500 }));
+  let goldAsked = 0;
+  s.fetchGold22_ = () => { goldAsked++; return { value: 10100, ymd: [2026, 10, 17], source: 'page' }; };
+  s.fetchGold999_ = () => { goldAsked++; return { value: 12100, ymd: [2026, 10, 17], source: 'IBJA' }; };
+  s.fetchAedInr_ = () => ({ value: 26.25, ymd: null, source: 'Google Finance' });
+  s.fetchAedHistory_ = () => [];
+  runInNewContext('refreshAedRate()', s);
+  const r = sheets['Rates Feed'].rows;
+  assert.deepEqual([r[1][1], r[2][1], r[3][1]], [10000, 12000, 26.25]);
+  assert.equal(goldAsked, 0, 'gold is not fetched');
+  assert.equal(status(sheets, 'AED rate (morning)')?.[1], 'OK', 'no warning for gold it didn\'t try');
+  assert.equal(status(sheets, 'Gold & AED rates'), undefined, 'the 11am run keeps its own status');
+});
+
 test('Rates History: the first run fills in the month, later runs add days without dropping any', () => {
   const sheets: Record<string, Sheet> = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['Gold 22C (₹/g)', 13600, 's', 'x', 'x'], ['Gold 999 (₹/g)', 14800, 's', 'x', 'x'], ['AED → INR', 26.1, 's', 'x', 'x']]) };
   const s = scripts(sheets, () => ({ code: 500 }));

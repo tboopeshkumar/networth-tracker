@@ -275,7 +275,7 @@ In the app, open *Rates & other inputs* → **AED → INR** → *Live rate from 
 
 1. In **Extensions → Apps Script**, add a script file, paste `RatesFeed.gs` in, and also paste the updated `NavFeed.gs` (it adds the menu items). Save and reload the sheet.
 2. **Net Worth** menu → **Refresh gold & AED rates now**. The first run asks you to approve fetching from the web.
-3. **Net Worth** → **Refresh rates daily (11am IST)**.
+3. **Net Worth** → **Refresh rates daily (AED 7am, all 11am IST)**. The AED → INR rate refreshes on its own around 7am IST (5:30am UAE), so a currency move shows from the start of the day; gold waits for the 11am run, when the day's Indian prices are set.
 4. Point the cells at the feed: the gold rate cell `=VLOOKUP("Gold 22C (₹/g)",'Rates Feed'!A:B,2,FALSE)` and the AED → INR cell `=VLOOKUP("AED → INR",'Rates Feed'!A:B,2,FALSE)`.
 5. To price sovereign gold bonds from the same feed, set each row's *Market Value* to `=D5*VLOOKUP("Gold 999 (₹/g)",'Rates Feed'!A:B,2,FALSE)` (D is Qty (g)) and its *Value Date* to `=INT(VLOOKUP("Gold 999 (₹/g)",'Rates Feed'!A:D,4,FALSE))`. That values them at redemption basis, which is below their exchange price when SGBs trade at a premium.
 

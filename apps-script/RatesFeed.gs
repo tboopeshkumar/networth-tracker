@@ -67,11 +67,21 @@ function refreshRates() {
 }
 
 /**
+ * The AED → INR rate alone, early each morning, so a currency move shows in
+ * the web app from the start of the day rather than from the 11am run. Gold
+ * waits for that run: the day's Indian prices aren't set this early.
+ */
+function refreshAedRate() {
+  runFeed_('AED rate (morning)', (warn) => refreshRates_(warn, [AED_LABEL]));
+}
+
+/**
  * Each rate on its own: one that fails to fetch, or comes back far from its
  * previous value, keeps the previous value and is reported as a warning. Only
  * when every rate fails does the run count as an error.
  */
-function refreshRates_(warn) {
+function refreshRates_(warn, labels) {
+  const only = labels || [GOLD_LABEL, GOLD999_LABEL, AED_LABEL];
   const sh = SpreadsheetApp.getActive().getSheetByName(RATES_TAB) || setupRatesFeed();
   const today = Utilities.formatDate(new Date(), RATES_ZONE, 'yyyy-MM-dd');
   // label → { 'yyyy-mm-dd': value }, for the Rates History tab
@@ -97,12 +107,12 @@ function refreshRates_(warn) {
       warn(label + ' not refreshed: ' + e.message + '.');
     }
   };
-  put(GOLD_LABEL, fetchGold22_);
-  put(GOLD999_LABEL, fetchGold999_);
-  put(AED_LABEL, () => fetchAedInr_(sh));
+  if (only.includes(GOLD_LABEL)) put(GOLD_LABEL, fetchGold22_);
+  if (only.includes(GOLD999_LABEL)) put(GOLD999_LABEL, fetchGold999_);
+  if (only.includes(AED_LABEL)) put(AED_LABEL, () => fetchAedInr_(sh));
   if (!fresh) throw new Error('No rate could be refreshed, so the previous ones were kept.');
 
-  try {
+  if (only.includes(AED_LABEL)) try {
     for (const h of fetchAedHistory_(sh)) if (!(history[AED_LABEL] && history[AED_LABEL][h.key])) keep(AED_LABEL, h.key, h.value);
   } catch (e) {
     warn('Past AED → INR rates not fetched: ' + e.message + '.');
@@ -287,10 +297,12 @@ function fetchAedHistory_(sh) {
 /* ---------- schedule ---------- */
 
 // Indian gold rates are set each morning; 11am IST picks up the day's rate.
+// The AED rate also refreshes on its own at 7am IST (5:30am UAE), with the NAVs.
 function installRatesTrigger() {
   ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'refreshRates')
+    .filter((t) => ['refreshRates', 'refreshAedRate'].includes(t.getHandlerFunction()))
     .forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('refreshAedRate').timeBased().everyDays(1).atHour(7).inTimezone('Asia/Kolkata').create();
   ScriptApp.newTrigger('refreshRates').timeBased().everyDays(1).atHour(11).inTimezone('Asia/Kolkata').create();
-  SpreadsheetApp.getActive().toast('Gold and AED rates will refresh every day around 11am IST.', 'Net Worth', 6);
+  SpreadsheetApp.getActive().toast('The AED rate will refresh every day around 7am IST, and gold with it again around 11am IST.', 'Net Worth', 8);
 }
