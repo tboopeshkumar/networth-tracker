@@ -191,6 +191,28 @@ test('Rates: the early-morning run refreshes only the AED rate, and leaves gold 
   assert.equal(status(sheets, 'Gold & AED rates'), undefined, 'the 11am run keeps its own status');
 });
 
+test('Rates: UAE 24K gold is the latest of the day\'s prices, or yesterday\'s before the morning one is out', () => {
+  // As Gulf News lays it out, made-up prices
+  const page = (morning: string, afternoon: string) => `<div>UAE Gold Rates (AED/g)</div><div>2nd Dec 2026</div><div>LIVE</div>
+    <table><tr><th>Currencies</th><th>Morning</th><th>Evening</th><th>Yesterday</th></tr><tr><td>INDIAN RUPEE ( INR )</td><td>25.31</td><td>25.31</td><td>25.19</td></tr></table>
+    <table><tr><th>Type</th><th>Morning</th><th>Afternoon</th><th>Evening</th><th>Yesterday</th></tr>
+    <tr><td>24 Carat</td><td>${morning}</td><td>${afternoon}</td><td></td><td>435.25</td></tr>
+    <tr><td>22 Carat</td><td>401.75</td><td>404.75</td><td></td><td>403.00</td></tr></table>`;
+  const s = scripts({}, () => ({}));
+  assert.deepEqual(JSON.parse(JSON.stringify(s.parseGoldUae_(page('434.00', '437.00')))), { value: 437, ymd: [2026, 12, 2], source: 'Gulf News UAE (afternoon)' });
+  assert.deepEqual(JSON.parse(JSON.stringify(s.parseGoldUae_(page('', '')))), { value: 435.25, ymd: [2026, 12, 1], source: 'Gulf News UAE (yesterday)' });
+  assert.throws(() => s.parseGoldUae_('<table><tr><th>Type</th></tr></table>'), /24 Carat price not found/);
+
+  // In the feed: its own row, added the first time
+  const sheets = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['Gold 22C (₹/g)', 10000, 's', 'x', 'x'], ['Gold 999 (₹/g)', 12000, 's', 'x', 'x'], ['AED → INR', 26.1, 's', 'x', 'x']]) };
+  const t = scripts(sheets, (url) => (url === 'https://gulfnews.com/gold-forex' ? { text: page('434.00', '') } : { code: 500 }));
+  t.fetchAedInr_ = () => ({ value: 26.2, ymd: null, source: 'Google Finance' });
+  t.fetchAedHistory_ = () => [];
+  runInNewContext('refreshRates()', t);
+  const row = sheets['Rates Feed'].rows.find((r) => r[0] === 'Gold 24K UAE (AED/g)');
+  assert.deepEqual(row?.slice(1, 4), [434, 'Gulf News UAE (morning)', '=DATE(2026,12,2)']);
+});
+
 test('Rates History: the first run fills in the month, later runs add days without dropping any', () => {
   const sheets: Record<string, Sheet> = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['Gold 22C (₹/g)', 13600, 's', 'x', 'x'], ['Gold 999 (₹/g)', 14800, 's', 'x', 'x'], ['AED → INR', 26.1, 's', 'x', 'x']]) };
   const s = scripts(sheets, () => ({ code: 500 }));
@@ -202,12 +224,12 @@ test('Rates History: the first run fills in the month, later runs add days witho
 
   const tab = () => sheets['Rates History'].rows.filter((r) => r.some((v) => v !== ''));
   const head = tab()[0];
-  assert.deepEqual(head, ['Date', 'AED → INR', 'Gold 22C (₹/g)', 'Gold 999 (₹/g)']);
+  assert.deepEqual(head, ['Date', 'AED → INR', 'Gold 22C (₹/g)', 'Gold 999 (₹/g)', 'Gold 24K UAE (AED/g)']);
   const byDay = () => Object.fromEntries(tab().slice(1).map((r) => [r[0], r.slice(1)]));
   const days = byDay();
   assert.deepEqual(Object.keys(days), [...Object.keys(days)].sort(), 'in date order');
-  assert.deepEqual(days['2026-09-19'], ['', 14285, ''], 'a month back, from the page');
-  assert.deepEqual(days['2026-10-17'], [26.08, 13560, 14765]);
+  assert.deepEqual(days['2026-09-19'], ['', 14285, '', ''], 'a month back, from the page');
+  assert.deepEqual(days['2026-10-17'], [26.08, 13560, 14765, '']);
   assert.equal(days['2026-10-16'][0], 26.05);
 
   // A later run whose AED history fails: what's there stays, the day's values are added
@@ -215,7 +237,7 @@ test('Rates History: the first run fills in the month, later runs add days witho
   s.fetchGold22_ = () => ({ value: 13500, ymd: [2026, 10, 19], source: 'Gulf News', history: [{ ymd: [2026, 10, 19], value: 13500 }] });
   runInNewContext('refreshRates()', s);
   const later = byDay();
-  assert.deepEqual(later['2026-09-19'], ['', 14285, '']);
+  assert.deepEqual(later['2026-09-19'], ['', 14285, '', '']);
   assert.equal(later['2026-10-16'][0], 26.05);
   assert.equal(later['2026-10-19'][1], 13500);
   assert.equal(status(sheets, 'Gold & AED rates')?.[1], 'Warning', 'the missing history is reported');

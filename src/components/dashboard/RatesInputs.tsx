@@ -35,9 +35,14 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
   const dated = (v: unknown, rest: string, undated: string) => (isNum(v) ? `As of ${fmtDay(v)} · ${rest}` : undated);
   if (S.goldUae) {
     const g = `${num(S.goldUae.qty.value)} g`;
-    // With a price per gram row, the current value is worked out from it: the price is what's typed
-    tiles.push(S.goldUae.sellPrice
-      ? { label: 'Gold (UAE) sell price', value: `AED ${num(S.goldUae.sellPrice.value)}`, note: dated(S.goldUae.asOf?.value, 'per g', `per g · ${g} held`), path: 'summaries.goldUae.sellPrice' }
+    // With a price per gram row, the current value is worked out from it: the price is what's typed,
+    // or, pointed at the Rates Feed, what's refreshed each day (nothing to edit then)
+    const price = S.goldUae.sellPrice;
+    const daily = feedRateFor(model.ratesFeed, price?.formula);
+    tiles.push(price
+      ? daily
+        ? { label: 'Gold (UAE) sell price', value: `AED ${num(price.value)}`, note: `Daily · ${fmtDay(daily.rateDate)} · per g`, live: true, path: 'summaries.goldUae.sellPrice', readOnly: true }
+        : { label: 'Gold (UAE) sell price', value: `AED ${num(price.value)}`, note: dated(S.goldUae.asOf?.value, 'per g', `per g · ${g} held`), path: 'summaries.goldUae.sellPrice' }
       : { label: 'Gold (UAE) value', value: `AED ${num(S.goldUae.currentAed.value)}`, note: dated(S.goldUae.asOf?.value, g, `${g} held`), path: 'summaries.goldUae.currentAed' });
   }
   if (S.silverUae?.sellPrice) {
