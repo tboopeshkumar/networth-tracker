@@ -8,6 +8,7 @@ import {
 } from '../../lib/format';
 import type { ViewId } from '../../lib/links';
 import type { BrokerFeed } from '../../lib/brokerFeed';
+import { ibkrCosts } from '../../lib/ibkrCosts';
 import type { Ledger, Model, Row, RowOf } from '../../lib/model';
 import { AmcBadge, Amount, PANEL, Pill, cx } from '../ui';
 
@@ -518,7 +519,7 @@ function brokerView(model: Model, feed: BrokerFeed | null, id: 'etoro' | 'ibkr',
     inr: toInr > 0 ? totalLocal * toInr : undefined,
     total: toInr > 0 ? <Amount value={totalLocal * toInr} /> : money(totalLocal),
     // The account in its own currency, as the broker shows it; the header total is in rupees
-    lead: investedBar(investedLocal, totalLocal, money, signed),
+    lead: <>{investedBar(investedLocal, totalLocal, money, signed)}{id === 'ibkr' && costsLine(model)}</>,
     columns: [
       { head: 'Holding', name: true, render: (r) => <>{text(r.symbol)}<div className="sub2">{String(r.name ?? '')}</div></> },
       { head: 'Type', render: (r) => text(r.type) },
@@ -534,6 +535,23 @@ function brokerView(model: Model, feed: BrokerFeed | null, id: 'etoro' | 'ibkr',
       foot: isNum(r.invested) && r.type !== 'Cash' ? `Invested ${money(r.invested)}` : undefined,
     }),
   })];
+}
+
+/** What IBKR charged, under its invested bar: this year and the last 12 months, then what this year's is made of. */
+function costsLine(model: Model) {
+  const c = ibkrCosts(model);
+  if (!c) return null;
+  const year = c.years.find((y) => y.current);
+  const cents = (n: number) => (c.currency === 'USD' ? usd(n, 2) : `${c.currency} ${num(n, 2)}`);
+  return (
+    <div className="-mt-1 mb-2.5 px-1 text-xs text-ink-3">
+      <div>
+        Costs: <b className="font-semibold text-ink tabular-nums">{cents(year?.total ?? 0)}</b> in {year?.year ?? new Date().getFullYear()}
+        {' · '}<span className="tabular-nums">{cents(c.lastYear)}</span> in the last 12 months
+      </div>
+      {year && <div>{c.kinds.filter((k) => isNum(year.byKind[k])).map((k) => `${k} ${cents(year.byKind[k])}`).join(' · ')}</div>}
+    </div>
+  );
 }
 
 export const JEWELLERY_GROUP = 'Jewellery · not in net worth';

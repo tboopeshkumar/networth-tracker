@@ -349,7 +349,7 @@ test('IBKR: a slow statement is waited for; one still not ready is collected by 
 
   // Two minutes of "still generating" is waited out
   busy = 8;
-  assert.equal(s.fetchFlexStatement_().getName(), 'FlexQueryResponse');
+  assert.equal((s.fetchFlexStatement_() as { getName: () => string }).getName(), 'FlexQueryResponse');
   assert.equal(props.IBKR_FLEX_PENDING, undefined);
 
   // Longer than the wait: the request is kept, and the next refresh asks for it without starting another
@@ -359,7 +359,7 @@ test('IBKR: a slow statement is waited for; one still not ready is collected by 
   assert.match(props.IBKR_FLEX_PENDING, /^R1\|/);
   busy = 0;
   asked.length = 0;
-  assert.equal(s.fetchFlexStatement_().getName(), 'FlexQueryResponse');
+  assert.equal((s.fetchFlexStatement_() as { getName: () => string }).getName(), 'FlexQueryResponse');
   assert.deepEqual(asked, ['GetStatement'], 'collected straight away');
   assert.equal(props.IBKR_FLEX_PENDING, undefined);
 

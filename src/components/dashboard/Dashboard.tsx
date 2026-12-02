@@ -8,7 +8,6 @@ import { BTN, Card, type OnEdit } from '../ui';
 import { Allocation } from './Allocation';
 import { Checks } from './Checks';
 import { Holdings } from './Holdings';
-import { IbkrCosts } from './IbkrCosts';
 import { MonthlyInvested } from './MonthlyInvested';
 import { SavingVsIncome } from './SavingVsIncome';
 import { Movers, MoversOverTime } from './Movers';
@@ -92,8 +91,6 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
       <SavingVsIncome model={model} />
       {/* What went into funds and brokers each month, from the daily log */}
       <MonthlyInvested model={model} />
-      {/* What IBKR charged, for sheets that keep an IBKR Costs tab */}
-      <IbkrCosts model={model} />
       <Allocation model={model} />
       {/* The longer view of the same log, last: looked at now and then, not daily */}
       <MoversOverTime model={model} linkOf={linkOf} onDrill={drill} />
