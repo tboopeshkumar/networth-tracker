@@ -8,6 +8,7 @@ import { test } from 'vitest';
 import { runChecks } from '../src/lib/checks';
 import { DAILY_TAB, changesSince, isPending, lastDay, readDailyLog } from '../src/lib/dailyLog';
 import { isoToSerial, n0, type Cell } from '../src/lib/format';
+import { STATUS_TAB } from '../src/lib/feedStatus';
 import { buildModel } from '../src/lib/model';
 import type { Fixture } from '../src/lib/demoSheets';
 
@@ -43,8 +44,9 @@ function noLog() {
 const plainModel = () => buildModel(noLog().values, noLog().formulas);
 
 /** The fixture with a Daily Log tab holding the given rows. */
-function withLog(rows: Cell[][]) {
+function withLog(rows: Cell[][], adjust?: (f: Fixture) => void) {
   const f = fixture();
+  adjust?.(f);
   f.values[DAILY_TAB] = [HEAD, ...rows];
   f.formulas[DAILY_TAB] = [HEAD, ...rows];
   return buildModel(f.values, f.formulas);
@@ -107,7 +109,8 @@ withFixture('each moved line is reported, and the parts add up to the change in 
 
 withFixture('a log that stopped recording is flagged', () => {
   const plain = plainModel();
-  const m = withLog([['2020-01-01', String(plain.rows.networth[0].asset), 1, 1]]);
+  // A sheet whose script reports its runs gets the Feed Status check instead: take that tab away
+  const m = withLog([['2020-01-01', String(plain.rows.networth[0].asset), 1, 1]], (f) => { delete f.values[STATUS_TAB]; delete f.formulas[STATUS_TAB]; });
   assert.ok(runChecks(m, fixture().values, true).some((c) => c.id === 'daily-log'));
   assert.ok(!runChecks(plain, noLog().values, true).some((c) => c.id === 'daily-log'), 'no log, no nag');
 });

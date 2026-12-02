@@ -19,6 +19,7 @@ import { feedRateFor, readRatesFeed } from '../src/lib/ratesFeed';
 import { readBrokerFeed } from '../src/lib/brokerFeed';
 import { buildModel, parseRef, totalDrift, TABS, type Row } from '../src/lib/model';
 import { makeLinker } from '../src/lib/links';
+import { withNpsSchemes, withoutBankClosed, withoutFundUnits, withoutNpsSchemes, withUnitsOnFunds } from './layouts';
 import { buildViews } from '../src/components/dashboard/holdingViews';
 import { amcOf } from '../src/lib/amc';
 import { parseSheetId } from '../src/lib/picker';
@@ -288,25 +289,6 @@ withFixture('every mutual fund in the sheet maps to a known fund house', () => {
 
 /* ---------- writes ---------- */
 
-/** The fixture as it looks after "Move units to Mutual Funds": code and units columns, Current priced from them. */
-function withUnitsOnFunds(f: Fixture): Fixture {
-  const tab = 'Mutual Funds';
-  const vals = f.values[tab];
-  const fx = f.formulas[tab];
-  const h = vals.findIndex((r) => r.includes('Fund') && r.includes('Invested'));
-  const width = Math.max(...vals[h].map((v, i) => (v === '' ? 0 : i + 1)));
-  const cur = vals[h].indexOf('Current');
-  const [code, units] = [width, width + 1];
-  const set = (g: Cell[][], r: number, c: number, v: Cell) => { while (g[r].length <= c) g[r].push(''); g[r][c] = v; };
-  for (const g of [vals, fx]) { set(g, h, code, 'AMFI code'); set(g, h, units, 'Units'); }
-  for (let r = h + 1; r < vals.length && !/^total/i.test(String(vals[r][0])); r++) {
-    if (vals[r][0] === '') continue;
-    for (const g of [vals, fx]) { set(g, r, code, 100000 + r); set(g, r, units, 10); }
-    set(fx, r, cur, `=IFERROR(L${r + 1}*VLOOKUP(K${r + 1},'NAV Feed'!$A:$C,2,FALSE),"")`);
-  }
-  return f;
-}
-
 withFixture('funds priced by the NAV Feed are edited by units, not by value', async () => {
   const { model, data } = await loadAll(new DemoSheets(withUnitsOnFunds(fixture())));
   const rec = model.rows.mf[0] as Row;
@@ -323,13 +305,13 @@ withFixture('funds priced by the NAV Feed are edited by units, not by value', as
   assert.ok(names.includes('units') && names.includes('code') && !names.includes('current'), names.join());
 
   // The sheet before the move still edits by value
-  const legacy = await loadAll(new DemoSheets(fixture()));
+  const legacy = await loadAll(new DemoSheets(withoutFundUnits(fixture())));
   const old = editorFor(legacy.model, legacy.data, { kind: 'row', id: 'mf', key: legacy.model.rows.mf[0]._key });
   assert.deepEqual(old.fields.map((x) => x.name), ['current', 'invested', 'navDate']);
 });
 
 withFixture('NPS priced from scheme NAVs keeps its formulas out of the editor', async () => {
-  const f = fixture();
+  const f = withoutNpsSchemes(fixture());
   const g = f.values.NPS;
   const gainRow = g.findIndex((r) => /^gain/i.test(String(r[0])));
   const invRow = g.findIndex((r) => /^invested/i.test(String(r[0])));
@@ -341,21 +323,17 @@ withFixture('NPS priced from scheme NAVs keeps its formulas out of the editor', 
   const inv = editorFor(model, data, { kind: 'cell', path: 'cells.npsInvested' });
   assert.deepEqual(inv.fields.map((x) => x.name), ['v'], 'no "As of" field over a formula');
 
-  const legacy = await loadAll(new DemoSheets(fixture()));
+  const legacy = await loadAll(new DemoSheets(withoutNpsSchemes(fixture())));
   const old = editorFor(legacy.model, legacy.data, { kind: 'cell', path: 'cells.npsInvested' });
   assert.deepEqual(old.fields.map((x) => x.name), ['v', 'asOf'], 'typed layout unchanged');
 });
 
 withFixture('NPS scheme holdings are listed, linked from Net Worth and edited by units', async () => {
-  const f = fixture();
-  const g = f.values.NPS;
-  const start = g.length + 2;
-  const table: Cell[][] = [
+  const f = withNpsSchemes(fixture(), [
     ['Scheme ID', 'Scheme', 'Units', 'NAV', 'Value', 'NAV date'],
     ['SM000001', 'Example Scheme C', 100, 10, 1000, 46288],
     ['SM000002', 'Example Scheme E', 50, 20, 1000, 46288],
-  ];
-  table.forEach((r, i) => { g[start + i] = [...r]; f.formulas.NPS[start + i] = [...r]; });
+  ]);
   const { model, data } = await loadAll(new DemoSheets(f));
 
   assert.deepEqual(model.rows.nps.map((r) => r.schemeId), ['SM000001', 'SM000002']);
@@ -366,7 +344,7 @@ withFixture('NPS scheme holdings are listed, linked from Net Worth and edited by
   assert.deepEqual(edit.fields.map((x) => x.name), ['units']);
 
   // Without the table, nothing links and the section is absent
-  const plain = await loadAll(new DemoSheets(fixture()));
+  const plain = await loadAll(new DemoSheets(withoutNpsSchemes(fixture())));
   assert.equal(plain.model.rows.nps.length, 0);
   if (line) assert.equal(makeLinker(plain.model)(plain.model.rows.networth.find((r) => r._key === line._key)!), null);
 });
@@ -504,7 +482,7 @@ withFixture('a closed card is greyed, listed last, left out of the total, and ca
 
 withFixture('a Closed column beside one bank table is never claimed by the table beside it', async () => {
   for (const which of ['bankAed', 'bankInr'] as const) {
-    const f = fixture();
+    const f = withoutBankClosed(fixture());
     const m0 = buildModel(f.values, f.formulas);
     const tab = m0.tables.bankAed.spec.tab;
     const at = m0.tables[which].maxCol + 1;
@@ -542,7 +520,7 @@ withFixture('a new card goes after the last open card, ahead of closed ones, wit
 });
 
 withFixture('bank accounts can be closed and reopened, each table finding its own Closed column', async () => {
-  const f = fixture();
+  const f = withoutBankClosed(fixture());
   const m0 = buildModel(f.values, f.formulas);
   const tab = m0.tables.bankAed.spec.tab;
   const inrHead = m0.tables.bankInr.headerRow;
@@ -589,7 +567,8 @@ withFixture('reordering bank accounts moves whole rows within their table, and n
   const columnsBefore = (await demo.meta()).find((m) => m.title === tab)!.columnCount;
   const besideBefore = JSON.stringify(demo.f.formulas[tab].map((r) => r.slice(0, tbl.minCol)));
   const belowBefore = JSON.stringify(demo.f.formulas[tab].slice(tbl.lastRow + 1));
-  const cells = (r: { _row: number }) => demo.f.formulas[tab][r._row].slice(tbl.minCol, tbl.maxCol + 1);
+  // A trailing blank cell and a missing one are the same sheet
+  const cells = (r: { _row: number }) => { const c = demo.f.formulas[tab][r._row].slice(tbl.minCol, tbl.maxCol + 1); while (c.length && c.at(-1) === '') c.pop(); return c; };
   const contentOf = new Map(rows.map((r) => [r._key, JSON.stringify(cells(r))]));
 
   // The last account to the top, the first two swapped: a mix of cycles
@@ -628,7 +607,8 @@ for (const id of ['mf', 'equity'] as const) {
     const rows = model.rows[id];
     assert.ok(rows.length > 2, 'the fixture has rows to move');
     const belowBefore = JSON.stringify(demo.f.formulas[tab].slice(tbl.lastRow + 1));
-    const cells = (r: { _row: number }) => demo.f.formulas[tab][r._row].slice(tbl.minCol, tbl.maxCol + 1);
+    // A trailing blank cell and a missing one are the same sheet
+  const cells = (r: { _row: number }) => { const c = demo.f.formulas[tab][r._row].slice(tbl.minCol, tbl.maxCol + 1); while (c.length && c.at(-1) === '') c.pop(); return c; };
     const contentOf = new Map(rows.map((r) => [r._key, JSON.stringify(cells(r))]));
     const totalBefore = rows.reduce((a, r) => a + n0((r as Record<string, unknown>)[id === 'mf' ? 'current' : 'currentInr']), 0);
 
@@ -732,7 +712,8 @@ withFixture('adding a bank account pushes down only its own table', async () => 
 });
 
 withFixture('after a delete, adding an account reuses the blank row instead of moving anything', async () => {
-  const demo = new DemoSheets(fixture());
+  // With no closed accounts: a new one goes ahead of closed ones, which moves them
+  const demo = new DemoSheets(withoutBankClosed(fixture()));
   let { model, data } = await loadAll(demo);
   await execute(demo, editorFor(model, data, { kind: 'remove', id: 'bankAed', key: model.rows.bankAed[0]._key }).build({}).plan);
   ({ model, data } = await loadAll(demo));

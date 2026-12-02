@@ -15,6 +15,7 @@ import { Summary } from '../src/components/dashboard/Summary';
 import { DemoSheets, type Fixture } from '../src/lib/demoSheets';
 import { makeLinker } from '../src/lib/links';
 import { loadAll } from '../src/lib/writer';
+import { withNpsSchemes, withoutNpsSchemes } from './layouts';
 
 const FIX = new URL('../demo/fixture.json', import.meta.url);
 
@@ -115,10 +116,8 @@ test('table defaults sit in a layer, so emphasis on a cell (up, down, strong) ca
 
 test('with NPS scheme holdings, contributions are edited in the NPS section, not among the inputs', async () => {
   if (!existsSync(FIX)) return;
-  const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
-  const start = f.values.NPS.length + 2;
-  [['Scheme ID', 'Scheme', 'Units', 'NAV', 'Value', 'NAV date'], ['SM000001', 'Example Scheme C', 100, 10, 1000, 46288]]
-    .forEach((r, i) => { f.values.NPS[start + i] = r; f.formulas.NPS[start + i] = r; });
+  const f = withNpsSchemes(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture,
+    [['Scheme ID', 'Scheme', 'Units', 'NAV', 'Value', 'NAV date'], ['SM000001', 'Example Scheme C', 100, 10, 1000, 46288]]);
   const { model } = await loadAll(new DemoSheets(f));
   if (!model.cells.npsInvested) return;
   const inputs = renderToStaticMarkup(<RatesInputs model={model} canEdit onEdit={() => {}} />);
@@ -126,6 +125,6 @@ test('with NPS scheme holdings, contributions are edited in the NPS section, not
   const nps = buildViews(model).find((v) => v.id === 'nps')!;
   assert.deepEqual(nps.leadEdit, { kind: 'cell', path: 'cells.npsInvested' });
   // Without the scheme table, the tiles stay: there's nowhere else to edit them
-  const plain = (await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture))).model;
+  const plain = (await loadAll(new DemoSheets(withoutNpsSchemes(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture)))).model;
   assert.ok(renderToStaticMarkup(<RatesInputs model={plain} canEdit onEdit={() => {}} />).includes('NPS contributions'));
 });

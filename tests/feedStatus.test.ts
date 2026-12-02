@@ -10,6 +10,7 @@ import { STATUS_TAB, readFeedStatus } from '../src/lib/feedStatus';
 import { todaySerial } from '../src/lib/format';
 import { buildModel } from '../src/lib/model';
 import type { Fixture } from '../src/lib/demoSheets';
+import { withNpsSchemes } from './layouts';
 
 const FIX = new URL('../demo/fixture.json', import.meta.url);
 const withFixture = test.skipIf(!existsSync(FIX));
@@ -35,12 +36,10 @@ function model(rows: (string | number)[][], npsValues: number[] = [1000, 2000]) 
   const f = fixture();
   f.values[STATUS_TAB] = [HEAD, ...rows];
   f.formulas[STATUS_TAB] = [HEAD, ...rows];
-  const start = f.values.NPS.length + 2;
-  const table = [
+  withNpsSchemes(f, [
     ['Scheme ID', 'Scheme', 'Units', 'NAV', 'Value', 'NAV date'],
     ...npsValues.map((v, i) => [`SM00000${i + 1}`, `Example Scheme ${i + 1}`, 100, v / 100, v, 46288]),
-  ];
-  table.forEach((r, i) => { f.values.NPS[start + i] = r; f.formulas.NPS[start + i] = r; });
+  ]);
   return { m: buildModel(f.values, f.formulas), values: f.values };
 }
 
