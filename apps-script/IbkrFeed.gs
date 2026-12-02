@@ -26,10 +26,19 @@
  *   C Currency   D Description   E Transaction ID
  * New ones are added to what's there, so history older than the query's
  * period is never lost. The web app adds them up by month.
+ *
+ * What the account is charged goes into an "IBKR Costs" tab the same way,
+ * from the Cash Transactions section (Other Fees, Withholding Tax, Broker
+ * Interest Paid, Commission Adjustments) and, if the query has it, the Trades
+ * section (each execution's commission and transaction tax):
+ *   A Date (text, yyyy-mm-dd)   B Kind   C Cost (base currency; a refund negative)
+ *   D Currency   E Description   F Transaction ID
+ * Costs only: dividends and interest received aren't in it.
  */
 
 const IBKR_TAB = 'IBKR Feed';
 const IBKR_DEPOSITS_TAB = 'IBKR Deposits';
+const IBKR_COSTS_TAB = 'IBKR Costs';
 const IBKR_FLEX = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService';
 
 /* ---------- token ---------- */
@@ -144,6 +153,8 @@ function flexToPlain_(root) {
     hasCash: !!summary,
     // null when the query has no Cash Transactions section at all
     cashTransactions: st.getChild('CashTransactions') ? section('CashTransactions', 'CashTransaction') : null,
+    // null when the query has no Trades section
+    trades: st.getChild('Trades') ? section('Trades', 'Trade') : null,
   };
 }
 
@@ -166,19 +177,75 @@ function ibkrDeposits_(cashTransactions) {
   return out;
 }
 
-/** Adds the statement's deposits to the IBKR Deposits tab, keeping every row already there. */
-function writeIbkrDeposits_(deposits) {
+/** yyyy-mm-dd from a Flex date (yyyymmdd, or yyyy-mm-dd, with or without a time); null if none. */
+function flexDay_(...vals) {
+  for (const v of vals) {
+    const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(v || '');
+    if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  }
+  return null;
+}
+
+/** Which kind of cost a cash transaction is, by its type; null for one that isn't a cost. */
+function ibkrCostKind_(type) {
+  if (/withholding/i.test(type)) return 'Withholding tax';
+  // Not "Bond Interest Paid": that's accrued interest bought with a bond, paid back by it
+  if (/broker interest paid/i.test(type)) return 'Interest paid';
+  if (/commission/i.test(type)) return 'Commissions';
+  if (/fee/i.test(type)) return 'Fees';
+  return null;
+}
+
+/**
+ * What the account was charged, from the statement's cash transactions and
+ * trades, in the base currency, a charge positive. Pure, so it can be tested
+ * outside Google.
+ *   → [{ day: 'yyyy-mm-dd', kind, cost, currency, description, id }]
+ */
+function ibkrCosts_(cashTransactions, trades, base) {
+  const out = [];
+  for (const t of cashTransactions || []) {
+    const kind = ibkrCostKind_(t.type || '');
+    if (!kind) continue;
+    if (t.levelOfDetail && !/detail/i.test(t.levelOfDetail)) continue;
+    const day = flexDay_(t.settleDate, t.reportDate, t.dateTime, t.date);
+    // IBKR writes a charge as a negative amount
+    const cost = -flexNum_(t.amount) * (flexNum_(t.fxRateToBase) || 1);
+    if (!day || !cost) continue;
+    out.push({ day, kind, cost, currency: t.currency || '', description: t.description || '', id: t.transactionID || '' });
+  }
+  for (const t of trades || []) {
+    // Order and summary lines repeat their executions
+    if (t.levelOfDetail && !/execution/i.test(t.levelOfDetail)) continue;
+    const day = flexDay_(t.tradeDate, t.dateTime, t.reportDate);
+    if (!day) continue;
+    const fx = flexNum_(t.fxRateToBase) || 1;
+    const what = [t.buySell, t.quantity && String(Math.abs(flexNum_(t.quantity))), t.symbol].filter(Boolean).join(' ');
+    const id = t.tradeID || t.transactionID || '';
+    // A currency conversion is a trade of the CASH class, e.g. USD.AED
+    const conversion = /^cash$/i.test(t.assetCategory || '');
+    const commCurrency = t.ibCommissionCurrency || t.currency || '';
+    const commission = -flexNum_(t.ibCommission) * (commCurrency === base ? 1 : fx);
+    if (commission) out.push({ day, kind: conversion ? 'Currency conversion' : 'Commissions', cost: commission, currency: commCurrency, description: what, id });
+    const tax = -flexNum_(t.taxes) * fx;
+    if (tax) out.push({ day, kind: 'Transaction tax', cost: tax, currency: t.currency || '', description: what, id });
+  }
+  return out;
+}
+
+/**
+ * Adds rows to a log tab, keeping every row already there: the same
+ * transaction comes back in every statement whose period covers it, so one
+ * already in the tab (by `key`) isn't added again. Oldest first.
+ */
+function appendIbkrLog_(tab, headers, add, key) {
   const ss = SpreadsheetApp.getActive();
-  const sh = ss.getSheetByName(IBKR_DEPOSITS_TAB) || ss.insertSheet(IBKR_DEPOSITS_TAB);
-  const headers = ['Date', 'Amount', 'Currency', 'Description', 'Transaction ID'];
+  const sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
   const last = sh.getLastRow();
   const rows = last > 1 ? sh.getRange(2, 1, last - 1, headers.length).getValues().map((r) => r.map((v) => (typeof v === 'number' ? v : String(v)))) : [];
-  // The same transaction comes back in every statement whose period covers it
-  const key = (r) => (r[4] ? 'id:' + r[4] : [r[0], Math.round(r[1] * 100), r[3]].join('|'));
   const seen = new Set(rows.map(key));
   let added = 0;
-  for (const d of deposits) {
-    const row = [d.day, d.amount, d.currency, d.description, d.id];
+  for (const row of add) {
     if (seen.has(key(row))) continue;
     seen.add(key(row));
     rows.push(row);
@@ -191,7 +258,23 @@ function writeIbkrDeposits_(deposits) {
   sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
   sh.setFrozenRows(1);
   if (rows.length) sh.getRange(2, 1, rows.length, headers.length).setValues(rows);
-  sh.getRange('B:B').setNumberFormat('#,##0.00');
+}
+
+/** Adds the statement's deposits to the IBKR Deposits tab. */
+function writeIbkrDeposits_(deposits) {
+  appendIbkrLog_(IBKR_DEPOSITS_TAB, ['Date', 'Amount', 'Currency', 'Description', 'Transaction ID'],
+    deposits.map((d) => [d.day, d.amount, d.currency, d.description, d.id]),
+    (r) => (r[4] ? 'id:' + r[4] : [r[0], Math.round(r[1] * 100), r[3]].join('|')));
+  SpreadsheetApp.getActive().getSheetByName(IBKR_DEPOSITS_TAB).getRange('B:B').setNumberFormat('#,##0.00');
+}
+
+/** Adds the statement's costs to the IBKR Costs tab. */
+function writeIbkrCosts_(costs) {
+  appendIbkrLog_(IBKR_COSTS_TAB, ['Date', 'Kind', 'Cost', 'Currency', 'Description', 'Transaction ID'],
+    costs.map((c) => [c.day, c.kind, c.cost, c.currency, c.description, c.id]),
+    // A trade's commission and its tax share an ID
+    (r) => (r[5] ? 'id:' + r[5] + '|' + r[1] : [r[0], r[1], Math.round(r[2] * 100), r[4]].join('|')));
+  SpreadsheetApp.getActive().getSheetByName(IBKR_COSTS_TAB).getRange('C:C').setNumberFormat('#,##0.00');
 }
 
 /* ---------- refresh ---------- */
@@ -224,6 +307,13 @@ function refreshIbkr_(warn) {
       writeIbkrDeposits_(ibkrDeposits_(stmt.cashTransactions));
     } catch (e) {
       warn('IBKR deposits not recorded: ' + e.message + '.');
+    }
+  }
+  if (stmt.cashTransactions || stmt.trades) {
+    try {
+      writeIbkrCosts_(ibkrCosts_(stmt.cashTransactions, stmt.trades, stmt.base));
+    } catch (e) {
+      warn('IBKR costs not recorded: ' + e.message + '.');
     }
   }
 }

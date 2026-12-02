@@ -281,6 +281,50 @@ test('IBKR: deposits and withdrawals are kept in their own tab, added to what is
   assert.equal(status(sheets, 'IBKR')?.[1], 'OK');
 });
 
+test('IBKR: what the account is charged is kept in its own tab, in the base currency, none twice', () => {
+  const sheets: Record<string, Sheet> = { 'IBKR Feed': brokerTab() };
+  const s = scripts(sheets, () => ({}));
+  const statement = (tx: Record<string, string>[], trades: Record<string, string>[] | null) => ({
+    base: 'USD', cash: 50, hasCash: true, cashTransactions: tx, trades,
+    positions: [{ symbol: 'AAA', description: 'A', assetCategory: 'STK', position: '10', positionValue: '2300', costBasisMoney: '1500', fxRateToBase: '1', levelOfDetail: 'SUMMARY' }],
+  });
+  s.fetchFlexStatement_ = () => ({});
+  s.flexToPlain_ = () => statement([
+    { type: 'Withholding Tax', settleDate: '20261010', amount: '-3.6', currency: 'USD', fxRateToBase: '1', description: 'AAA US TAX', transactionID: '21' },
+    { type: 'Dividends', settleDate: '20261010', amount: '12', currency: 'USD', transactionID: '22' },
+    { type: 'Other Fees', settleDate: '20261003', amount: '-4.5', currency: 'USD', fxRateToBase: '1', description: 'MARKET DATA', transactionID: '23' },
+    { type: 'Broker Interest Paid', settleDate: '20261005', amount: '-1.2', currency: 'USD', fxRateToBase: '1', transactionID: '24' },
+    { type: 'Broker Interest Received', settleDate: '20261005', amount: '2', currency: 'USD', transactionID: '25' },
+    { type: 'Bond Interest Paid', settleDate: '20261005', amount: '-40', currency: 'USD', transactionID: '26' },
+    { type: 'Commission Adjustments', settleDate: '20261012', amount: '0.5', currency: 'USD', fxRateToBase: '1', transactionID: '27' },
+    { type: 'Withholding Tax', reportDate: '20261010', amount: '-3.6', currency: 'USD', levelOfDetail: 'SUMMARY' },
+  ], [
+    { assetCategory: 'STK', symbol: 'AAA', buySell: 'BUY', quantity: '10', tradeDate: '20261002', currency: 'GBP', fxRateToBase: '1.3', ibCommission: '-3', ibCommissionCurrency: 'GBP', taxes: '-7.5', tradeID: '31', levelOfDetail: 'EXECUTION' },
+    { assetCategory: 'STK', symbol: 'AAA', buySell: 'BUY', quantity: '10', tradeDate: '20261002', currency: 'GBP', fxRateToBase: '1.3', ibCommission: '-3', ibCommissionCurrency: 'GBP', levelOfDetail: 'ORDER' },
+    { assetCategory: 'CASH', symbol: 'USD.AED', buySell: 'SELL', quantity: '-1000', tradeDate: '20261001', currency: 'AED', fxRateToBase: '0.2723', ibCommission: '-2', ibCommissionCurrency: 'USD', tradeID: '32', levelOfDetail: 'EXECUTION' },
+  ]);
+  runInNewContext('refreshIbkr()', s);
+  const tab = () => sheets['IBKR Costs'].rows.slice(1).filter((r) => r[0] !== '').map((r) => [r[0], r[1], Math.round(Number(r[2]) * 100) / 100, r[5]]);
+  assert.deepEqual(tab(), [
+    ['2026-10-01', 'Currency conversion', 2, '32'],
+    ['2026-10-02', 'Commissions', 3.9, '31'],
+    ['2026-10-02', 'Transaction tax', 9.75, '31'],
+    ['2026-10-03', 'Fees', 4.5, '23'],
+    ['2026-10-05', 'Interest paid', 1.2, '24'],
+    ['2026-10-10', 'Withholding tax', 3.6, '21'],
+    ['2026-10-12', 'Commissions', -0.5, '27'],
+  ], 'charges positive, a refund negative; dividends, interest received and summary lines left out');
+
+  // The next morning's statement repeats some and adds one; a query without Trades still adds cash costs
+  s.flexToPlain_ = () => statement([
+    { type: 'Withholding Tax', settleDate: '20261010', amount: '-3.6', currency: 'USD', fxRateToBase: '1', transactionID: '21' },
+    { type: 'Other Fees', settleDate: '20261103', amount: '-4.5', currency: 'USD', fxRateToBase: '1', transactionID: '41' },
+  ], null);
+  runInNewContext('refreshIbkr()', s);
+  assert.deepEqual(tab().map((r) => r[3]), ['32', '31', '31', '23', '24', '21', '27', '41']);
+  assert.equal(status(sheets, 'IBKR')?.[1], 'OK');
+});
+
 test('IBKR: an empty statement is refused and the tab kept', () => {
   const sheets = { 'IBKR Feed': brokerTab() };
   const s = scripts(sheets, () => ({}));

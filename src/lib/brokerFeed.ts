@@ -89,3 +89,29 @@ export function readDeposits(grid: Grid | undefined): Deposit[] {
   }
   return out.sort((x, y) => x.day - y.day);
 }
+
+/* ---------- IBKR costs ---------- */
+
+// "IBKR Costs", kept by apps-script/IbkrFeed.gs from the Flex Query's Cash
+// Transactions and Trades sections: Date (yyyy-mm-dd) | Kind | Cost (base
+// currency, a charge positive, a refund negative) | Currency | Description |
+// Transaction ID.
+export const IBKR_COSTS_TAB = 'IBKR Costs';
+
+export interface Cost { day: number; kind: string; amount: number }
+
+export function readCosts(grid: Grid | undefined): Cost[] {
+  if (!grid?.length) return [];
+  const head = grid.findIndex((r) => r?.some((v) => norm(v) === 'date') && r.some((v) => norm(v) === 'cost'));
+  if (head < 0) return [];
+  const col = (h: string) => grid[head].findIndex((v) => norm(v) === h);
+  const [date, kind, cost] = [col('date'), col('kind'), col('cost')];
+  const out: Cost[] = [];
+  for (const r of grid.slice(head + 1)) {
+    const d = String(r?.[date] ?? '').trim();
+    const a = r?.[cost];
+    const day = isNum(r?.[date]) ? Math.floor(r[date] as number) : /^\d{4}-\d{2}-\d{2}$/.test(d) ? isoToSerial(d) : null;
+    if (day !== null && isNum(a) && a !== 0) out.push({ day, kind: String((kind >= 0 ? r[kind] : '') ?? '').trim() || 'Other', amount: a });
+  }
+  return out.sort((x, y) => x.day - y.day);
+}
