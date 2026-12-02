@@ -1,11 +1,11 @@
 import type { CellPath, EditRequest } from '../../lib/editors';
-import { fmtDate, fmtDay, inr, isNum, num } from '../../lib/format';
+import { fmtDate, fmtDay, inr, isNum, num, price2 } from '../../lib/format';
 import type { Model } from '../../lib/model';
 import { feedRateFor } from '../../lib/ratesFeed';
 import { Card, EditButton, Label, PANEL, cx, type OnEdit } from '../ui';
 
 interface Tile {
-  label: string; value: string; note: string; live?: boolean; path: CellPath; readOnly?: boolean;
+  label: string; value: string; note: string; live?: boolean; path?: CellPath; readOnly?: boolean;
   /** the Rates Feed rate the cell reads: Edit corrects that rate's last fetched value, not the cell */
   feed?: string;
 }
@@ -37,18 +37,9 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
   }
   // Typed valuations: say when each was last set, once the sheet has that date
   const dated = (v: unknown, rest: string, undated: string) => (isNum(v) ? `As of ${fmtDay(v)} · ${rest}` : undated);
-  if (S.goldUae) {
-    const g = `${num(S.goldUae.qty.value)} g`;
-    // With a price per gram row, the current value is worked out from it: the price is what's typed,
-    // or, pointed at the Rates Feed, worked out from the rate fetched each day (Edit corrects that rate)
-    const price = S.goldUae.sellPrice;
-    const daily = feedRateFor(model.ratesFeed, price?.formula);
-    tiles.push(price
-      ? daily
-        ? { label: 'Gold (UAE) sell price', value: `AED ${num(price.value)}`, note: `Daily · ${fmtDay(daily.rateDate)} · from ${num(daily.value)}/g`, live: true, path: 'summaries.goldUae.sellPrice', feed: daily.label }
-        : { label: 'Gold (UAE) sell price', value: `AED ${num(price.value)}`, note: dated(S.goldUae.asOf?.value, 'per g', `per g · ${g} held`), path: 'summaries.goldUae.sellPrice' }
-      : { label: 'Gold (UAE) value', value: `AED ${num(S.goldUae.currentAed.value)}`, note: dated(S.goldUae.asOf?.value, g, `${g} held`), path: 'summaries.goldUae.currentAed' });
-  }
+  // UAE 22K gold as Gulf News publishes it, for reference; the holding's own sell price is under Holdings → Gold (UAE)
+  const gold22 = model.ratesFeed.find((f) => f.label === 'Gold 22K UAE (AED/g)');
+  if (isNum(gold22?.value)) tiles.push({ label: 'Gold 22K (UAE)', value: `AED ${price2(gold22.value)}`, note: `Daily · ${fmtDay(gold22.rateDate)} · per g`, live: true, feed: gold22.label });
   if (S.silverUae?.sellPrice) {
     tiles.push({ label: 'Silver sell price', value: `AED ${num(S.silverUae.sellPrice.value)}`, note: dated(S.silverUae.asOf?.value, 'per oz', `per oz · ${num(S.silverUae.qty.value)} oz held`), path: 'summaries.silverUae.sellPrice' });
   }
@@ -58,12 +49,12 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
     <Card title="Rates & other inputs" sub="Single cells the totals depend on">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5">
         {tiles.map((t) => (
-          <div className={cx(PANEL, 'flex min-w-0 flex-col px-3 py-2.5')} key={t.path}>
+          <div className={cx(PANEL, 'flex min-w-0 flex-col px-3 py-2.5')} key={t.feed ?? t.path}>
             <Label>{t.label}</Label>
             <div className="mt-0.5 text-base font-semibold tabular-nums sm:text-lg">{t.value}</div>
             <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-1 text-xs text-ink-3">
               <span className={t.live ? 'text-good' : undefined}>{t.live && '● '}{t.note}</span>
-              {canEdit && !t.readOnly && <span className="ml-auto -mr-1.5"><EditButton request={(t.feed ? { kind: 'feed', label: t.feed } : { kind: 'cell', path: t.path }) satisfies EditRequest} onEdit={onEdit} /></span>}
+              {canEdit && !t.readOnly && (t.feed || t.path) && <span className="ml-auto -mr-1.5"><EditButton request={(t.feed ? { kind: 'feed', label: t.feed } : { kind: 'cell', path: t.path! }) satisfies EditRequest} onEdit={onEdit} /></span>}
             </div>
           </div>
         ))}

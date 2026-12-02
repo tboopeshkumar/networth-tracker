@@ -273,13 +273,14 @@ In the app, open *Rates & other inputs* → **AED → INR** → *Live rate from 
 | Gold 999 (₹/g) | IBJA 999 closing rate, averaged over the last three business days — the formula sovereign gold bonds are redeemed at |
 | AED → INR | Google Finance USD → INR ÷ 3.6725 (the AED peg) |
 | Gold 24K UAE (AED/g) | Gulf News, UAE gold: the live 24 Carat price, which dealers' buyback prices track most closely (else the latest of the day's Dubai retail rates) |
+| Gold 22K UAE (AED/g) | The same page's 22 Carat price, as published; shown under *Rates & other inputs* for reference |
 
 1. In **Extensions → Apps Script**, add a script file, paste `RatesFeed.gs` in, and also paste the updated `NavFeed.gs` (it adds the menu items). Save and reload the sheet.
 2. **Net Worth** menu → **Refresh gold & AED rates now**. The first run asks you to approve fetching from the web.
 3. **Net Worth** → **Refresh rates daily (AED 7am, all 11am IST)**. The AED → INR rate refreshes on its own around 7am IST (5:30am UAE), so a currency move shows from the start of the day; gold waits for the 11am run, when the day's Indian prices are set.
 4. Point the cells at the feed: the gold rate cell `=VLOOKUP("Gold 22C (₹/g)",'Rates Feed'!A:B,2,FALSE)` and the AED → INR cell `=VLOOKUP("AED → INR",'Rates Feed'!A:B,2,FALSE)`.
 5. To price sovereign gold bonds from the same feed, set each row's *Market Value* to `=D5*VLOOKUP("Gold 999 (₹/g)",'Rates Feed'!A:B,2,FALSE)` (D is Qty (g)) and its *Value Date* to `=INT(VLOOKUP("Gold 999 (₹/g)",'Rates Feed'!A:D,4,FALSE))`. That values them at redemption basis, which is below their exchange price when SGBs trade at a premium.
-6. To price UAE gold from the feed, set the *Value* row under the Gold (UAE) summary (the price per gram) to the 24K rate less the dealer's buyback spread, e.g. 2.5%: `=ROUND(VLOOKUP("Gold 24K UAE (AED/g)",'Rates Feed'!A:B,2,FALSE)*(1-2.5%),2)`, and its *Valued on* to `=INT(VLOOKUP("Gold 24K UAE (AED/g)",'Rates Feed'!A:D,4,FALSE))`. The app then shows the price as a daily rate rather than one to type.
+6. To price UAE gold from the feed, set the *Value* row under the Gold (UAE) summary (the price per gram) to the 24K rate less the dealer's buyback spread, e.g. 2.5%: `=ROUND(VLOOKUP("Gold 24K UAE (AED/g)",'Rates Feed'!A:B,2,FALSE)*(1-2.5%),2)`, and its *Valued on* to `=INT(VLOOKUP("Gold 24K UAE (AED/g)",'Rates Feed'!A:D,4,FALSE))`. The app shows the price under Holdings → Gold (UAE), as a daily rate rather than one to type.
 
 A rate cell that reads from the feed (the AED → INR rate, the gold price) has an Edit that corrects the rate's last fetched value: its value in `Rates Feed` and its latest day in `Rates History`. The cells keep their formulas and follow it, and the next daily refresh fetches a new value as usual.
 

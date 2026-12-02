@@ -267,6 +267,12 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
       {v.lead && v.leadEdit && canEdit
         ? <div className="flex items-start gap-1"><div className="min-w-0 flex-1">{v.lead}</div><span className="pt-1"><EditButton request={v.leadEdit} onEdit={onEdit} /></span></div>
         : v.lead}
+      {v.valuation && (
+        <div className="-mt-1 mb-1.5 flex items-center gap-1">
+          <div className="min-w-0 flex-1">{v.valuation.line}</div>
+          {canEdit && v.valuation.edit && <EditButton request={v.valuation.edit} onEdit={onEdit} />}
+        </div>
+      )}
       {names.length > 1 && v.holders && (
         <div className="mb-1 flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label="Filter by holder">
           {[null, ...names].map((h) => (

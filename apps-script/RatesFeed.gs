@@ -12,12 +12,13 @@
  *   A Rate   B Value   C Source   D Rate date   E Refreshed
  * Point the cells that use a rate at it, for example
  *   =VLOOKUP("Gold 22C (₹/g)", 'Rates Feed'!A:B, 2, FALSE)
- * The UAE 24K rate (Gulf News's UAE gold rates, AED per gram) can price gold
+ * The UAE 24K and 22K rates (Gulf News's UAE gold rates, AED per gram) are
+ * there too. The 24K rate can price gold
  * held in the UAE; a dealer buys back a little under it, e.g. 2.5% less:
  *   =ROUND(VLOOKUP("Gold 24K UAE (AED/g)", 'Rates Feed'!A:B, 2, FALSE) * (1 - 2.5%), 2)
  * Each day's rates are also kept in a "Rates History" tab, one row per day:
  *   A Date (text, yyyy-mm-dd)   B AED → INR   C Gold 22C (₹/g)   D Gold 999 (₹/g)
- *   E Gold 24K UAE (AED/g)
+ *   E Gold 24K UAE (AED/g)   F Gold 22K UAE (AED/g)
  * The first run fills in about a month at once: Gulf News lists 30 days of
  * 22C prices, and Google Finance has past USD → INR closes. The web app
  * charts it. Rows older than 400 days are removed.
@@ -33,12 +34,13 @@ const GOLD_LABEL = 'Gold 22C (₹/g)';
 const GOLD999_LABEL = 'Gold 999 (₹/g)';
 const AED_LABEL = 'AED → INR';
 const GOLD_UAE_LABEL = 'Gold 24K UAE (AED/g)';
+const GOLD22_UAE_LABEL = 'Gold 22K UAE (AED/g)';
 const GOLD_URL = 'https://gulfnews.com/gold-forex/india-gold-prices';
 const GOLD_UAE_URL = 'https://gulfnews.com/gold-forex';
 const IBJA_URL = 'https://ibjarates.com/';
 const AED_USD_PEG = 3.6725;
 const HISTORY_TAB = 'Rates History';
-const HISTORY_LABELS = [AED_LABEL, GOLD_LABEL, GOLD999_LABEL, GOLD_UAE_LABEL];
+const HISTORY_LABELS = [AED_LABEL, GOLD_LABEL, GOLD999_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL];
 const HISTORY_KEEP_DAYS = 400;
 // The rates are Indian ones, refreshed on an IST schedule: their days are IST days
 const RATES_ZONE = 'Asia/Kolkata';
@@ -49,7 +51,7 @@ function setupRatesFeed() {
   if (!sh) sh = ss.insertSheet(RATES_TAB);
   sh.getRange(1, 1, 1, RATES_HEADERS.length).setValues([RATES_HEADERS]).setFontWeight('bold');
   sh.setFrozenRows(1);
-  for (const label of [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL]) rateRow_(sh, label);
+  for (const label of [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL]) rateRow_(sh, label);
   sh.getRange('D:D').setNumberFormat('d mmm yyyy');
   sh.getRange('E:E').setNumberFormat('d mmm yyyy h:mm');
   return sh;
@@ -87,7 +89,7 @@ function refreshAedRate() {
  * when every rate fails does the run count as an error.
  */
 function refreshRates_(warn, labels) {
-  const only = labels || [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL];
+  const only = labels || [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL];
   const sh = SpreadsheetApp.getActive().getSheetByName(RATES_TAB) || setupRatesFeed();
   const today = Utilities.formatDate(new Date(), RATES_ZONE, 'yyyy-MM-dd');
   // label → { 'yyyy-mm-dd': value }, for the Rates History tab
@@ -116,7 +118,11 @@ function refreshRates_(warn, labels) {
   if (only.includes(GOLD_LABEL)) put(GOLD_LABEL, fetchGold22_);
   if (only.includes(GOLD999_LABEL)) put(GOLD999_LABEL, fetchGold999_);
   if (only.includes(AED_LABEL)) put(AED_LABEL, () => fetchAedInr_(sh));
-  if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, fetchGoldUae_);
+  // Both UAE rates come from one page, fetched once
+  let uaePage = null;
+  const uae = (carat) => () => parseGoldUae_(uaePage = uaePage || fetchGoldUaePage_(), carat);
+  if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, uae(24));
+  if (only.includes(GOLD22_UAE_LABEL)) put(GOLD22_UAE_LABEL, uae(22));
   if (!fresh) throw new Error('No rate could be refreshed, so the previous ones were kept.');
 
   if (only.includes(AED_LABEL)) try {
@@ -229,22 +235,23 @@ function rateDay_([y, m, d]) {
   return '=DATE(' + y + ',' + m + ',' + d + ')';
 }
 
-/* ---------- 24K gold, UAE (Gulf News) ---------- */
+/* ---------- 24K and 22K gold, UAE (Gulf News) ---------- */
 
-function fetchGoldUae_() {
+function fetchGoldUaePage_() {
   const res = UrlFetchApp.fetch(GOLD_UAE_URL, { muteHttpExceptions: true, followRedirects: true });
   if (res.getResponseCode() !== 200) throw new Error('Gulf News returned HTTP ' + res.getResponseCode());
-  return parseGoldUae_(res.getContentText());
+  return res.getContentText();
 }
 
 /**
- * The page's live 24K price (OGold's, moving with the market through the
- * day), which dealers' buyback prices track most closely. Without it, the
- * "UAE Gold Rates (AED/g)" table of Dubai retail rates: the latest of today's
+ * The page's live price for a carat, 24 by default (OGold's, moving with the
+ * market through the day), which dealers' buyback prices track most closely.
+ * Without it, the "UAE Gold Rates (AED/g)" table of Dubai retail rates: the latest of today's
  * morning, afternoon and evening prices, or yesterday's before the morning
  * one is out. The day comes from the date beside that table's title.
  */
-function parseGoldUae_(html) {
+function parseGoldUae_(html, carat) {
+  const k = carat || 24;
   const text = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
   const title = text.search(/UAE Gold Rates/i);
   const dated = title < 0 ? null : /(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?\s+\d{4})/.exec(text.slice(title, title + 300));
@@ -254,7 +261,7 @@ function parseGoldUae_(html) {
   const tables = (html.match(/<table[\s\S]*?<\/table>/gi) || []).map(tableRows_);
   // Live: a header row of "24 Carat 24K", "22 Carat 22K"…, the prices under it
   for (const rows of tables) {
-    const col = (rows[0] || []).findIndex((h) => /^24\s*carat\s*24k$/i.test(h));
+    const col = (rows[0] || []).findIndex((h) => new RegExp('^' + k + '\\s*carat\\s*' + k + 'k$', 'i').test(h));
     const value = col < 0 ? 0 : number((rows[1] || [])[col]);
     if (value > 0) return { value, ymd: day, source: 'Gulf News UAE (live)' };
   }
@@ -263,7 +270,7 @@ function parseGoldUae_(html) {
     const head = (rows[0] || []).map((h) => h.toLowerCase());
     const yesterday = head.indexOf('yesterday');
     if (head[0] !== 'type' || yesterday < 0) continue;
-    const r = rows.find((x) => /^24\s*carat/i.test(x[0] || ''));
+    const r = rows.find((x) => new RegExp('^' + k + '\\s*carat', 'i').test(x[0] || ''));
     if (!r) continue;
     const today = ['morning', 'afternoon', 'evening'].map((h) => [h, number(r[head.indexOf(h)])]).filter(([, v]) => v > 0);
     if (today.length) {
@@ -275,7 +282,7 @@ function parseGoldUae_(html) {
       return { value: number(r[yesterday]), ymd: prev && [prev.getUTCFullYear(), prev.getUTCMonth() + 1, prev.getUTCDate()], source: 'Gulf News UAE (yesterday)' };
     }
   }
-  throw new Error('24 Carat price not found in the UAE gold rates on the Gulf News page');
+  throw new Error(k + ' Carat price not found in the UAE gold rates on the Gulf News page');
 }
 
 /* ---------- 999 gold, India (IBJA) ---------- */

@@ -27,6 +27,9 @@ export const inr = (n: unknown): string => (isNum(n) ? `₹${Math.round(n).toLoc
 export const num = (n: unknown, dp = 2): string =>
   (isNum(n) ? n.toLocaleString('en-IN', { maximumFractionDigits: dp }) : '—');
 
+/** A price to the fils or cent: always two decimals, e.g. 400.90 */
+export const price2 = (n: unknown): string => (isNum(n) ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+
 export const usd = (n: unknown, dp = 0): string => (isNum(n) ? `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}` : '—');
 export const pct = (n: unknown): string => (isNum(n) ? `${(n * 100).toFixed(1)}%` : '—');
 

@@ -4,11 +4,12 @@
 import type { ReactNode } from 'react';
 import type { EditRequest, EditableRow, ReorderableId } from '../../lib/editors';
 import {
-  fmtDate, fmtDay, inr, isNum, join, n0, num, pct, ret, signedAmt, signedCr, signedInr, signedPct, todaySerial, tone, usd, type Cell,
+  fmtDate, fmtDay, inr, isNum, join, n0, num, pct, ret, signedAmt, signedCr, signedInr, signedPct, todaySerial, tone, usd, price2, type Cell,
 } from '../../lib/format';
 import type { ViewId } from '../../lib/links';
 import type { BrokerFeed } from '../../lib/brokerFeed';
 import { ibkrCosts } from '../../lib/ibkrCosts';
+import { feedRateFor } from '../../lib/ratesFeed';
 import type { Ledger, Model, Row, RowOf } from '../../lib/model';
 import { AmcBadge, Amount, PANEL, Pill, cx } from '../ui';
 
@@ -56,6 +57,8 @@ export interface View<R extends Row = Row> {
   lead?: ReactNode;
   /** an Edit on that line, for a figure kept outside the rows (NPS contributions) */
   leadEdit?: EditRequest;
+  /** a short line under it, with its own Edit: what the holding is valued at (Gold (UAE)'s price) */
+  valuation?: { line: ReactNode; edit?: EditRequest };
   /** rows can be narrowed to one holder: whose a row is, and what a narrowed list adds up to */
   holders?: { of: (r: R) => string; total: (rows: R[]) => ReactNode };
   /** rows can be put in a chosen order, kept in the sheet */
@@ -273,6 +276,7 @@ export function buildViews(model: Model): View[] {
         lead: isNum(invested) && invested > 0 && isNum(worth)
           ? <InvestedWorth invested={invested} worth={worth} money={(n) => `AED ${num(n, 0)}`} />
           : undefined,
+        valuation: id === 'goldUae' && model.summaries.goldUae ? { line: goldPriceLine(model), edit: goldPriceEdit(model) } : undefined,
         columns: [
           { head: 'Bought', render: (r) => fmtDate(r.date) },
           { head: 'Source', render: (r) => text(r.source) },
@@ -558,6 +562,35 @@ function costsLine(model: Model, invested: number) {
       {year && <div>{c.kinds.filter((k) => isNum(year.byKind[k])).map((k) => `${k} ${cents(year.byKind[k])}`).join(' · ')}</div>}
     </div>
   );
+}
+
+/**
+ * What the UAE gold is valued at: its sell price per gram, refreshed daily
+ * from the Rates Feed or typed, or, without a price row, the typed value.
+ */
+function goldPriceLine(model: Model) {
+  const S = model.summaries.goldUae;
+  if (!S) return null;
+  const price = S.sellPrice;
+  const daily = feedRateFor(model.ratesFeed, price?.formula);
+  const when = daily ? `daily · ${fmtDay(daily.rateDate)}` : isNum(S.asOf?.value) ? `as of ${fmtDay(S.asOf.value)}` : null;
+  return (
+    <div className="px-1 text-xs text-ink-3">
+      {price
+        ? <>Sell price <b className="font-semibold text-ink tabular-nums">AED {price2(price.value)}</b>/g</>
+        : <>Valued at <b className="font-semibold text-ink tabular-nums">AED {num(S.currentAed.value)}</b></>}
+      {when && <> · <span className={cx('whitespace-nowrap', daily && 'text-good')}>{daily && '● '}{when}</span></>}
+    </div>
+  );
+}
+
+/** Edit beside that line: the daily rate's last fetched value, or the typed price or value. */
+function goldPriceEdit(model: Model): EditRequest | undefined {
+  const S = model.summaries.goldUae;
+  if (!S) return undefined;
+  const daily = feedRateFor(model.ratesFeed, S.sellPrice?.formula);
+  if (daily) return { kind: 'feed', label: daily.label };
+  return { kind: 'cell', path: S.sellPrice ? 'summaries.goldUae.sellPrice' : 'summaries.goldUae.currentAed' };
 }
 
 export const JEWELLERY_GROUP = 'Jewellery · not in net worth';
