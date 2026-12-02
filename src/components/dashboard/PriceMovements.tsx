@@ -14,10 +14,10 @@ function Headline({ label, pts, show }: { label: string; pts: RatePoint[]; show:
   const last = pts.at(-1)!.value;
   const change = last / first - 1;
   return (
-    <div className="mb-2">
-      <Label>{label}</Label>
-      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <span className="text-xl font-semibold tabular-nums">{show(last)}</span>
+    <div className="mb-1">
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <Label>{label}</Label>
+        <span className="text-lg font-semibold tabular-nums">{show(last)}</span>
         <Pill tone={change > 0 ? 'up' : change < 0 ? 'down' : undefined}>{signedPct(change)} since {fmtDay(pts[0].day)}</Pill>
       </div>
       <div className="mt-0.5 text-xs text-ink-3 tabular-nums">
@@ -41,7 +41,7 @@ export function PriceMovements({ model }: { model: Model }) {
   const goldOn = new Map(gold.map((p) => [p.day, p.value]));
   const aedOn = new Map(aed.map((p) => [p.day, p.value]));
   return (
-    <Card title="Price movements" sub={`The last ${DAYS} days, from the Rates History tab`}>
+    <Card title="Price movements">
       <div className="grid gap-6 md:grid-cols-2">
         {aed.length > 1 && (
           <div className="min-w-0">
