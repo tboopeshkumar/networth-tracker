@@ -17,10 +17,10 @@
  * held in the UAE; a dealer buys back a little under it, e.g. 2.5% less:
  *   =ROUND(VLOOKUP("Gold 24K UAE (AED/g)", 'Rates Feed'!A:B, 2, FALSE) * (1 - 2.5%), 2)
  * Silver's world spot price, in AED per troy ounce, is there too
- * (gold-api.com's XAG price in dollars, at the dirham's 3.6725 peg). A bank's
- * sell price tracks it at a steady ratio; work that out once from the bank's
- * app and price silver from it, e.g.
- *   =ROUND(VLOOKUP("Silver UAE (AED/oz)", 'Rates Feed'!A:B, 2, FALSE) * 54.7%, 2)
+ * (gold-api.com's XAG price in dollars, at the dirham's 3.6725 peg). A bank
+ * may quote silver at spot plus and minus a fixed amount per ounce: its buy
+ * and sell prices' midpoint is spot. Price silver at spot less that gap, e.g.
+ *   =ROUND(MAX(0, VLOOKUP("Silver UAE (AED/oz)", 'Rates Feed'!A:B, 2, FALSE) - 73.8), 2)
  * Each day's rates are also kept in a "Rates History" tab, one row per day:
  *   A Date (text, yyyy-mm-dd)   B AED → INR   C Gold 22C (₹/g)   D Gold 999 (₹/g)
  *   E Gold 24K UAE (AED/g)   F Gold 22K UAE (AED/g)   G Silver UAE (AED/oz)
