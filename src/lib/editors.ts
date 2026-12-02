@@ -6,6 +6,7 @@ import {
   AS_OF_LABEL, isFormula, isLedgerId, rowsOf, tableOf,
   type LedgerId, type Model, type Row, type SpecId, type SummaryId, type TableId,
 } from './model';
+import { feedRateFor } from './ratesFeed';
 import type { SheetData } from './sheets';
 import {
   V, planCellEdit, planInsert, planMetalPurchase, planRemove, planReorder, planRowEdit,
@@ -71,6 +72,19 @@ export interface EditorDef {
 }
 
 export const LIVE_AED_INR = '=GOOGLEFINANCE("CURRENCY:USDINR")/3.6725';
+
+/* The Rates Feed tab's rates (apps-script/RatesFeed.gs), as the formulas that point a cell at them */
+const AED_INR_FEED = 'AED → INR';
+const GOLD_UAE_FEED = 'Gold 24K UAE (AED/g)';
+export const FEED_AED_INR = `=VLOOKUP("${AED_INR_FEED}",'Rates Feed'!A:B,2,FALSE)`;
+/** The UAE 24K rate less a dealer's buyback spread, in percent */
+export const feedGoldUae = (spread: number) => `=ROUND(VLOOKUP("${GOLD_UAE_FEED}",'Rates Feed'!A:B,2,FALSE)*(1-${spread}%),2)`;
+export const FEED_GOLD_UAE_DATE = `=INT(VLOOKUP("${GOLD_UAE_FEED}",'Rates Feed'!A:D,4,FALSE))`;
+/** The spread in a feedGoldUae formula; null for any other */
+const spreadOf = (formula: string | null | undefined) => {
+  const m = /^=ROUND\(VLOOKUP\("Gold 24K UAE \(AED\/g\)".*\*\(1-([\d.]+)%\),2\)$/.exec(formula ?? '');
+  return m ? Number(m[1]) : null;
+};
 
 /* ---------- field helpers ---------- */
 
@@ -295,15 +309,63 @@ function cellEditor(model: Model, path: CellPath): EditorDef {
         const plan: Plan = changed
           ? planCellEdit(parts, ref, v, display(field, v), title, before(field, ref.formula ?? ref.value))
           : { title, changes: [], ops: [] };
-        if (S && asOf && dated) {
-          if (S.asOfLabel) {
-            plan.changes.push({ where: 'New row', a1: a1(asOf.tab, asOf.row ?? 0, S.asOfLabel.col), before: '—', after: AS_OF_LABEL });
-            plan.ops.push({ type: 'set', where: `${asOf.tab} › ${AS_OF_LABEL} label`, target: { kind: 'cell', path: ['summaries', id, 'asOfLabel'] }, expect: S.asOfLabel.value, value: V.string(AS_OF_LABEL) });
-          }
-          plan.changes.push({ where: AS_OF_LABEL, a1: a1(asOf.tab, asOf.row ?? 0, asOf.col), before: isNum(asOf.value) ? fmtDate(asOf.value) : '—', after: fmtDate(dated.number) });
-          plan.ops.push({ type: 'set', where: `${asOf.tab} › ${AS_OF_LABEL}`, target: { kind: 'cell', path: ['summaries', id, 'asOf'] }, expect: asOf.value, value: dated, date: true });
-        }
+        if (dated) setAsOf(plan, id, dated, fmtDate(dated.number));
         return { plan, warn: changed ? replaces : [] };
+      },
+    };
+  };
+
+  /** Writes a metal's "Valued on" cell, adding its row the first time. */
+  const setAsOf = (plan: Plan, id: SummaryId, value: CellValue, shown: string) => {
+    const S = model.summaries[id];
+    const asOf = S?.asOf;
+    if (!S || !asOf) return;
+    if (S.asOfLabel) {
+      plan.changes.push({ where: 'New row', a1: a1(asOf.tab, asOf.row ?? 0, S.asOfLabel.col), before: '—', after: AS_OF_LABEL });
+      plan.ops.push({ type: 'set', where: `${asOf.tab} › ${AS_OF_LABEL} label`, target: { kind: 'cell', path: ['summaries', id, 'asOfLabel'] }, expect: S.asOfLabel.value, value: V.string(AS_OF_LABEL) });
+    }
+    plan.changes.push({ where: AS_OF_LABEL, a1: a1(asOf.tab, asOf.row ?? 0, asOf.col), before: asOf.formula ?? (isNum(asOf.value) ? fmtDate(asOf.value) : '—'), after: shown });
+    plan.ops.push({ type: 'set', where: `${asOf.tab} › ${AS_OF_LABEL}`, target: { kind: 'cell', path: ['summaries', id, 'asOf'] }, expect: asOf.value, value, date: true });
+  };
+
+  /**
+   * Gold (UAE)'s price per gram, when the Rates Feed has the UAE 24K rate:
+   * that rate less a spread, refreshed daily, or a typed price that overrides
+   * it until switched back. "Valued on" follows: the rate's date, or the day typed.
+   */
+  const goldPrice = (): EditorDef => {
+    const S = model.summaries.goldUae;
+    const asOf = S?.asOf;
+    const spread = spreadOf(ref.formula);
+    const title = 'Gold (UAE) sell price';
+    const price = number('v', 'Sell price (AED per gram)', ref.value, { showIf: 'typed', bumps: 'asOf' });
+    const when = date('asOf', AS_OF_LABEL, isNum(asOf?.value) && !asOf.formula ? asOf.value : todaySerial(), { showIf: 'typed' });
+    return {
+      title,
+      hint: `Current value is calculated from this × ${num(S?.qty.value)} g. The daily option is the UAE 24K rate from the Rates Feed, less what the dealer takes when buying back; a typed price stays until you switch back.`,
+      fields: [
+        { name: 'mode', label: 'Source', type: 'select', value: spread !== null ? 'feed' : 'typed', options: [['feed', 'Daily: UAE 24K rate less a spread'], ['typed', 'Type a price']] },
+        number('spread', 'Spread below the 24K rate (%)', spread ?? 2.5, { showIf: 'feed' }),
+        price,
+        ...(asOf ? [when] : []),
+      ],
+      build(vals) {
+        if (vals.mode === 'feed') {
+          const n = Number(String(vals.spread ?? '').replace('%', '').trim());
+          if (!Number.isFinite(n) || n < 0 || n >= 50) throw new Error('Enter a spread between 0 and 50%.');
+          const f = feedGoldUae(n);
+          const dateChanges = !!asOf && asOf.formula !== FEED_GOLD_UAE_DATE;
+          if (ref.formula === f && !dateChanges) throw new Error('Already using the daily rate with that spread.');
+          const plan: Plan = ref.formula === f ? { title, changes: [], ops: [] } : planCellEdit(parts, ref, V.formula(f), f, title, before(price, ref.formula ?? ref.value));
+          if (dateChanges) setAsOf(plan, 'goldUae', V.formula(FEED_GOLD_UAE_DATE), 'the rate’s date');
+          return { plan, warn: [] };
+        }
+        const v = cellValue(price, vals.v);
+        if (!v) throw new Error('Enter a price.');
+        const plan = planCellEdit(parts, ref, v, display(price, v), title, before(price, ref.formula ?? ref.value));
+        const d = asOf ? cellValue(when, vals.asOf) : null;
+        if (d && 'number' in d && (d.number !== asOf?.value || asOf?.formula)) setAsOf(plan, 'goldUae', d, fmtDate(d.number));
+        return { plan, warn: ref.formula ? [`This replaces the formula ${ref.formula} until you switch back to the daily rate.`] : [] };
       },
     };
   };
@@ -311,14 +373,24 @@ function cellEditor(model: Model, path: CellPath): EditorDef {
   switch (path) {
     case 'cells.fxAedInr': {
       const rate = number('rate', 'AED → INR rate', ref.value, { showIf: 'typed' });
+      // The Rates Feed's daily rate, when the sheet keeps one; a typed rate overrides it until switched back
+      const hasFeed = model.ratesFeed.some((f) => f.label === AED_INR_FEED);
+      const fed = !!feedRateFor(model.ratesFeed, ref.formula);
       return {
         title: 'AED → INR rate',
-        hint: `The live option writes ${LIVE_AED_INR}. AED is pegged to USD at 3.6725, so this tracks the market with no upkeep. Google Finance quotes can be up to 20 minutes old.`,
+        hint: `${hasFeed ? 'The daily option points at the Rates Feed, refreshed each morning. ' : ''}The live option writes ${LIVE_AED_INR}. AED is pegged to USD at 3.6725, so this tracks the market with no upkeep. Google Finance quotes can be up to 20 minutes old. A typed rate stays until you switch back.`,
         fields: [
-          { name: 'mode', label: 'Source', type: 'select', value: ref.formula ? 'live' : 'typed', options: [['typed', 'Type a rate'], ['live', 'Live rate from Google Finance']] },
+          {
+            name: 'mode', label: 'Source', type: 'select', value: fed ? 'feed' : ref.formula ? 'live' : 'typed',
+            options: [...(hasFeed || fed ? [['feed', 'Daily rate from the Rates Feed'] as [string, string]] : []), ['typed', 'Type a rate'], ['live', 'Live rate from Google Finance']],
+          },
           rate,
         ],
         build(vals) {
+          if (vals.mode === 'feed') {
+            if (fed) throw new Error('Already using the daily rate.');
+            return { plan: planCellEdit(parts, ref, V.formula(FEED_AED_INR), FEED_AED_INR, 'AED → INR rate', before(rate, ref.formula ?? ref.value)), warn: [] };
+          }
           if (vals.mode === 'live') {
             if (ref.formula === LIVE_AED_INR) throw new Error('Already using the live rate.');
             return { plan: planCellEdit(parts, ref, V.formula(LIVE_AED_INR), LIVE_AED_INR, 'AED → INR rate', before(rate, ref.formula ?? ref.value)), warn: [] };
@@ -338,6 +410,7 @@ function cellEditor(model: Model, path: CellPath): EditorDef {
     case 'summaries.goldUae.currentAed':
       return valued('goldUae', money('v', 'Current value (AED)', ref.value, { aed: true }), 'Gold (UAE) current value', `You hold ${num(model.summaries.goldUae?.qty.value)} g.`);
     case 'summaries.goldUae.sellPrice':
+      if (model.ratesFeed.some((f) => f.label === GOLD_UAE_FEED) || spreadOf(ref.formula) !== null) return goldPrice();
       return valued('goldUae', number('v', 'Sell price (AED per gram)', ref.value), 'Gold (UAE) sell price', `Current value is calculated from this × ${num(model.summaries.goldUae?.qty.value)} g.`);
     case 'summaries.silverUae.sellPrice':
       return valued('silverUae', number('v', 'Sell price (AED per oz)', ref.value), 'Silver sell price', `Current value is calculated from this × ${num(model.summaries.silverUae?.qty.value)} oz.`);

@@ -12,9 +12,9 @@ import { test } from 'vitest';
 
 import { accessFor } from '../src/lib/access';
 import { DemoSheets, shiftRows, type Fixture } from '../src/lib/demoSheets';
-import { isNum, n0, type Cell } from '../src/lib/format';
+import { isNum, isoToSerial, n0, type Cell } from '../src/lib/format';
 import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
-import { editorFor } from '../src/lib/editors';
+import { FEED_AED_INR, FEED_GOLD_UAE_DATE, editorFor, feedGoldUae } from '../src/lib/editors';
 import { feedRateFor, readRatesFeed } from '../src/lib/ratesFeed';
 import { readBrokerFeed } from '../src/lib/brokerFeed';
 import { buildModel, parseRef, totalDrift, TABS, type Row } from '../src/lib/model';
@@ -895,6 +895,68 @@ withFixture('gold with a per-gram "Value" row: that is the price to edit, and th
   const after = await loadAll(demo);
   assert.equal(after.model.summaries.goldUae!.sellPrice?.value, 430.5);
   assert.equal(after.data.formulas['Gold (UAE)'][S.currentAed.row!][S.currentAed.col], `=E1*D${row + 1}`, 'the formula is left alone');
+});
+
+withFixture('AED → INR on the Rates Feed: a typed rate overrides it, and switching back restores the daily formula', async () => {
+  const demo = new DemoSheets(fixture());
+  const first = await loadAll(demo);
+  if (!first.model.ratesFeed.some((f) => f.label === 'AED → INR')) return;
+  const edit = () => editorFor(first.model, first.data, { kind: 'cell', path: 'cells.fxAedInr' });
+  assert.deepEqual(edit().fields[0].options?.map(([v]) => v), ['feed', 'typed', 'live']);
+  await execute(demo, edit().build({ mode: 'typed', rate: '26.5' }).plan);
+  const typed = await loadAll(demo);
+  assert.equal(typed.model.cells.fxAedInr?.value, 26.5);
+  assert.equal(typed.model.cells.fxAedInr?.formula, null);
+
+  const back = editorFor(typed.model, typed.data, { kind: 'cell', path: 'cells.fxAedInr' });
+  assert.equal(back.fields[0].value, 'typed');
+  await execute(demo, back.build({ mode: 'feed' }).plan);
+  const again = await loadAll(demo);
+  assert.equal(again.model.cells.fxAedInr?.formula, FEED_AED_INR);
+  assert.throws(() => editorFor(again.model, again.data, { kind: 'cell', path: 'cells.fxAedInr' }).build({ mode: 'feed' }), /Already using the daily rate/);
+});
+
+withFixture('Gold (UAE) priced from the UAE 24K rate: override with a typed price and date, then back to the daily rate', async () => {
+  const f = fixture();
+  const { model: m0 } = await loadAll(new DemoSheets(fixture()));
+  const S0 = m0.summaries.goldUae!;
+  const row = Math.max(...[S0.investedAed.row, S0.currentAed.row, S0.asOf?.row].map(n0)) + 1;
+  const label = S0.asOfLabel?.col ?? 1;
+  const put = (r: number, name: string, value: number, formula: string) => {
+    for (const [g, v] of [[f.values['Gold (UAE)'], value], [f.formulas['Gold (UAE)'], formula]] as const) {
+      while (g.length <= r) g.push([]);
+      g[r][label] = name;
+      g[r][S0.currentAed.col] = v;
+    }
+  };
+  put(row, 'Value', 426.08, feedGoldUae(2.5));
+  // "Valued on" dated by the feed: the sheet's own row, or one under the price
+  put(S0.asOfLabel ? row + 1 : S0.asOf!.row!, 'Valued on', 46358, FEED_GOLD_UAE_DATE);
+  const feedRow = ['Gold 24K UAE (AED/g)', 437, 'Gulf News UAE (afternoon)', 46358, 46358.4];
+  f.values['Rates Feed'] = [...(f.values['Rates Feed'] ?? [['Rate', 'Value', 'Source', 'Rate date', 'Refreshed']]), feedRow];
+  f.formulas['Rates Feed'] = [...(f.formulas['Rates Feed'] ?? [['Rate', 'Value', 'Source', 'Rate date', 'Refreshed']]), feedRow];
+  if (!f.sheets.some((s) => s.title === 'Rates Feed')) f.sheets.push({ title: 'Rates Feed', sheetId: 9999 } as (typeof f.sheets)[number]);
+  const demo = new DemoSheets(f);
+  const first = await loadAll(demo);
+  const S = first.model.summaries.goldUae!;
+  assert.equal(S.asOf?.formula, FEED_GOLD_UAE_DATE);
+
+  const edit = () => editorFor(first.model, first.data, { kind: 'cell', path: 'summaries.goldUae.sellPrice' });
+  assert.deepEqual(edit().fields.map((x) => [x.name, x.value]).slice(0, 2), [['mode', 'feed'], ['spread', 2.5]]);
+  assert.throws(() => edit().build({ mode: 'feed', spread: '2.5' }), /Already using the daily rate/);
+
+  // Typed: the price and the day it was set, both replacing their formulas
+  await execute(demo, edit().build({ mode: 'typed', v: '425.82', asOf: '2026-12-01' }).plan);
+  const typed = await loadAll(demo);
+  const T = typed.model.summaries.goldUae!;
+  assert.deepEqual([T.sellPrice?.value, T.sellPrice?.formula, T.asOf?.value, T.asOf?.formula], [425.82, null, isoToSerial('2026-12-01'), null]);
+
+  // Back to daily, at a new spread: both formulas again
+  const back = editorFor(typed.model, typed.data, { kind: 'cell', path: 'summaries.goldUae.sellPrice' });
+  assert.equal(back.fields[0].value, 'typed');
+  await execute(demo, back.build({ mode: 'feed', spread: '3' }).plan);
+  const again = (await loadAll(demo)).model.summaries.goldUae!;
+  assert.deepEqual([again.sellPrice?.formula, again.asOf?.formula], [feedGoldUae(3), FEED_GOLD_UAE_DATE]);
 });
 
 withFixture('metal purchase turns the typed summary into a growing SUM', async () => {
