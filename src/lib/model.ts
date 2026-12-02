@@ -11,7 +11,7 @@ import { RATES_TAB, readRatesFeed, type FeedRate } from './ratesFeed';
 import { ETORO_TAB, IBKR_COSTS_TAB, IBKR_DEPOSITS_TAB, IBKR_TAB, readBrokerFeed, readCosts, readDeposits, type BrokerFeed, type Cost, type Deposit } from './brokerFeed';
 import { DAILY_TAB, readDailyLog, type DaySnapshot } from './dailyLog';
 import { STATUS_TAB, readFeedStatus, type FeedRun } from './feedStatus';
-import { HISTORY_TAB, readRateHistory, type RatePoint } from './rateHistory';
+import { HISTORY_TAB, lastHistoryCell, readRateHistory, type RatePoint } from './rateHistory';
 import { INCOME_TAB, readIncome } from './income';
 
 export type Grid = Cell[][];
@@ -522,7 +522,7 @@ export function buildModel(values: Grids, formulas: Grids): Model {
     c.formula = isFormula(f) ? f : null;
   }
 
-  return { tables: t, rows: R, totals, cells, summaries, ledgers, jewellery: readJewellery(values[JEWELLERY_TAB], formulas[JEWELLERY_TAB]), ratesFeed: readRatesFeed(values[RATES_TAB]), etoro: readBrokerFeed(values[ETORO_TAB]), ibkr: readBrokerFeed(values[IBKR_TAB]), daily: readDailyLog(values[DAILY_TAB]), feeds: readFeedStatus(values[STATUS_TAB]), rateHistory: readRateHistory(values[HISTORY_TAB]), ibkrDeposits: readDeposits(values[IBKR_DEPOSITS_TAB]), ibkrCosts: readCosts(values[IBKR_COSTS_TAB]), income: readIncome(values[INCOME_TAB]) };
+  return { tables: t, rows: R, totals, cells, summaries, ledgers, jewellery: readJewellery(values[JEWELLERY_TAB], formulas[JEWELLERY_TAB]), ratesFeed: readRatesFeed(values[RATES_TAB]).map((f) => ({ ...f, historyRef: lastHistoryCell(values[HISTORY_TAB], f.label) })), etoro: readBrokerFeed(values[ETORO_TAB]), ibkr: readBrokerFeed(values[IBKR_TAB]), daily: readDailyLog(values[DAILY_TAB]), feeds: readFeedStatus(values[STATUS_TAB]), rateHistory: readRateHistory(values[HISTORY_TAB]), ibkrDeposits: readDeposits(values[IBKR_DEPOSITS_TAB]), ibkrCosts: readCosts(values[IBKR_COSTS_TAB]), income: readIncome(values[INCOME_TAB]) };
 }
 
 /**

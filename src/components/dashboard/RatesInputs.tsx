@@ -1,10 +1,14 @@
-import type { CellPath } from '../../lib/editors';
+import type { CellPath, EditRequest } from '../../lib/editors';
 import { fmtDate, fmtDay, inr, isNum, num } from '../../lib/format';
 import type { Model } from '../../lib/model';
 import { feedRateFor } from '../../lib/ratesFeed';
 import { Card, EditButton, Label, PANEL, cx, type OnEdit } from '../ui';
 
-interface Tile { label: string; value: string; note: string; live?: boolean; path: CellPath; readOnly?: boolean }
+interface Tile {
+  label: string; value: string; note: string; live?: boolean; path: CellPath; readOnly?: boolean;
+  /** the Rates Feed rate the cell reads: Edit corrects that rate's last fetched value, not the cell */
+  feed?: string;
+}
 
 /** Single cells the totals depend on, as tiles. */
 export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit: boolean; onEdit: OnEdit }) {
@@ -13,7 +17,7 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
   const tiles: Tile[] = [];
   const fx = (formula: string | null | undefined, live: string) => {
     const daily = feedRateFor(model.ratesFeed, formula);
-    return daily ? { note: `Daily · ${fmtDate(daily.rateDate)}`, live: true } : formula ? { note: live, live: true } : { note: 'Typed in' };
+    return daily ? { note: `Daily · ${fmtDate(daily.rateDate)}`, live: true, feed: daily.label } : formula ? { note: live, live: true } : { note: 'Typed in' };
   };
   if (C.fxAedInr) tiles.push({ label: 'AED → INR', value: num(C.fxAedInr.value, 4), ...fx(C.fxAedInr.formula, 'Live rate'), path: 'cells.fxAedInr' });
   // The dirham is pegged to the dollar, so a live quote sits at 3.6725: say both, or it looks typed
@@ -36,12 +40,12 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
   if (S.goldUae) {
     const g = `${num(S.goldUae.qty.value)} g`;
     // With a price per gram row, the current value is worked out from it: the price is what's typed,
-    // or, pointed at the Rates Feed, what's refreshed each day (Edit can still override it)
+    // or, pointed at the Rates Feed, worked out from the rate fetched each day (Edit corrects that rate)
     const price = S.goldUae.sellPrice;
     const daily = feedRateFor(model.ratesFeed, price?.formula);
     tiles.push(price
       ? daily
-        ? { label: 'Gold (UAE) sell price', value: `AED ${num(price.value)}`, note: `Daily · ${fmtDay(daily.rateDate)} · per g`, live: true, path: 'summaries.goldUae.sellPrice' }
+        ? { label: 'Gold (UAE) sell price', value: `AED ${num(price.value)}`, note: `Daily · ${fmtDay(daily.rateDate)} · from ${num(daily.value)}/g`, live: true, path: 'summaries.goldUae.sellPrice', feed: daily.label }
         : { label: 'Gold (UAE) sell price', value: `AED ${num(price.value)}`, note: dated(S.goldUae.asOf?.value, 'per g', `per g · ${g} held`), path: 'summaries.goldUae.sellPrice' }
       : { label: 'Gold (UAE) value', value: `AED ${num(S.goldUae.currentAed.value)}`, note: dated(S.goldUae.asOf?.value, g, `${g} held`), path: 'summaries.goldUae.currentAed' });
   }
@@ -59,7 +63,7 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
             <div className="mt-0.5 text-base font-semibold tabular-nums sm:text-lg">{t.value}</div>
             <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-1 text-xs text-ink-3">
               <span className={t.live ? 'text-good' : undefined}>{t.live && '● '}{t.note}</span>
-              {canEdit && !t.readOnly && <span className="ml-auto -mr-1.5"><EditButton request={{ kind: 'cell', path: t.path }} onEdit={onEdit} /></span>}
+              {canEdit && !t.readOnly && <span className="ml-auto -mr-1.5"><EditButton request={(t.feed ? { kind: 'feed', label: t.feed } : { kind: 'cell', path: t.path }) satisfies EditRequest} onEdit={onEdit} /></span>}
             </div>
           </div>
         ))}

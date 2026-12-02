@@ -17,6 +17,10 @@ export interface FeedRate {
   /** when the script last fetched it (date-time serial) */
   refreshed: Cell;
   row: number;
+  /** the value cell, for an edit from the app */
+  valueRef: { tab: string; row: number; col: number; label: string; value?: Cell };
+  /** the rate's latest value in the Rates History tab, set with it */
+  historyRef?: { tab: string; row: number; col: number; label: string; value?: Cell };
 }
 
 export function readRatesFeed(grid: Grid | undefined): FeedRate[] {
@@ -31,6 +35,7 @@ export function readRatesFeed(grid: Grid | undefined): FeedRate[] {
       rateDate: r[3] ?? null,
       refreshed: r[4] ?? null,
       row: i + 1,
+      valueRef: { tab: RATES_TAB, row: i + 1, col: 1, label, value: r[1] },
     }];
   });
 }
