@@ -54,7 +54,7 @@ export function MonthlyInvested({ model }: { model: Model }) {
   const cols = `minmax(0,1fr) repeat(${series.length}, ${series.length > 2 ? '4.5rem' : '6rem'})`;
 
   return (
-    <FoldCard title="Invested each month" summary={summary}>
+    <FoldCard title="Monthly investments" summary={summary}>
       <p className="mb-3 text-xs text-ink-3">{series.map((s) => `${s.label} since ${fmtDay(s.since)}`).join(' · ')}</p>
       <div className="-mx-4 border-t border-line sm:hidden">
         <div className="grid items-baseline gap-x-2 border-b border-line px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-ink-3" style={{ gridTemplateColumns: cols }}>

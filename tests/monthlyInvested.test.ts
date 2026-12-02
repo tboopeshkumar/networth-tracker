@@ -1,4 +1,4 @@
-// Invested each month, from the daily log. The fixture plus a made-up log.
+// Monthly investments, from the daily log. The fixture plus a made-up log.
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
