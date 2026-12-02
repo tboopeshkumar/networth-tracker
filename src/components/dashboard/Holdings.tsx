@@ -295,7 +295,8 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
           // With nothing else to show beside the sub line, Edit sits there instead of on a row of its own
           const inlineEdit = acts && !c.foot && !c.right;
           return (
-            <div className={cx('flex gap-3 border-b border-grid py-2.5 last:border-0', v.muted?.(r) && 'opacity-50')} key={r._key}>
+            // Alternate cards a shade apart, the band running to the section's edges
+            <div className={cx('-mx-4 flex gap-3 px-4 py-2.5 even:bg-zebra sm:-mx-5 sm:px-5', v.muted?.(r) && 'opacity-50')} key={r._key}>
               {c.icon && <div className="pt-0.5">{c.icon}</div>}
               <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-3">
@@ -323,7 +324,7 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
 
       {/* wider screens: the full table */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="tbl">
+        <table className="tbl striped">
           <thead>
             <tr>
               {v.columns.map((col) => <th key={col.head} className={col.num ? 'num' : undefined}>{col.head}</th>)}
