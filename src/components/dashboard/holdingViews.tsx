@@ -519,7 +519,7 @@ function brokerView(model: Model, feed: BrokerFeed | null, id: 'etoro' | 'ibkr',
     inr: toInr > 0 ? totalLocal * toInr : undefined,
     total: toInr > 0 ? <Amount value={totalLocal * toInr} /> : money(totalLocal),
     // The account in its own currency, as the broker shows it; the header total is in rupees
-    lead: <>{investedBar(investedLocal, totalLocal, money, signed)}{id === 'ibkr' && costsLine(model)}</>,
+    lead: <>{investedBar(investedLocal, totalLocal, money, signed)}{id === 'ibkr' && costsLine(model, investedLocal)}</>,
     columns: [
       { head: 'Holding', name: true, render: (r) => <>{text(r.symbol)}<div className="sub2">{String(r.name ?? '')}</div></> },
       { head: 'Type', render: (r) => text(r.type) },
@@ -537,17 +537,23 @@ function brokerView(model: Model, feed: BrokerFeed | null, id: 'etoro' | 'ibkr',
   })];
 }
 
-/** What IBKR charged, under its invested bar: this year and the last 12 months, then what this year's is made of. */
-function costsLine(model: Model) {
+/**
+ * What IBKR charged, under its invested bar: this year and the last 12 months,
+ * each as a share of what's invested in the account, then what this year's is made of.
+ */
+function costsLine(model: Model, invested: number) {
   const c = ibkrCosts(model);
   if (!c) return null;
   const year = c.years.find((y) => y.current);
   const cents = (n: number) => (c.currency === 'USD' ? usd(n, 2) : `${c.currency} ${num(n, 2)}`);
+  // Two places: a year's costs are usually well under 1% of the account
+  const pctOf = (n: number) => (invested > 0 ? `${(n / invested * 100).toFixed(2)}%` : null);
+  const thisYear = year?.total ?? 0;
   return (
     <div className="-mt-1 mb-2.5 px-1 text-xs text-ink-3">
       <div>
-        Costs: <b className="font-semibold text-ink tabular-nums">{cents(year?.total ?? 0)}</b> in {year?.year ?? new Date().getFullYear()}
-        {' · '}<span className="tabular-nums">{cents(c.lastYear)}</span> in the last 12 months
+        Costs: <b className="font-semibold text-ink tabular-nums">{cents(thisYear)}</b> in {year?.year ?? new Date().getFullYear()}{pctOf(thisYear) && ` (${pctOf(thisYear)} of invested)`}
+        {' · '}<span className="tabular-nums">{cents(c.lastYear)}</span> in the last 12 months{pctOf(c.lastYear) && ` (${pctOf(c.lastYear)})`}
       </div>
       {year && <div>{c.kinds.filter((k) => isNum(year.byKind[k])).map((k) => `${k} ${cents(year.byKind[k])}`).join(' · ')}</div>}
     </div>
