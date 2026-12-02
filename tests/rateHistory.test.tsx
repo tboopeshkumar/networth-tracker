@@ -40,6 +40,16 @@ test.skipIf(!existsSync(FIX))('the card appears with two days of history and not
   const html = render([[day(2), 26.0, 13700, ''], [day(1), 26.05, 13650, ''], [day(0), 26.1, 13600, '']]);
   assert.ok(html.includes('Price movements'));
   assert.ok(html.includes('AED → INR'));
+  assert.ok(!html.includes('Gold 22K (UAE)'), 'no UAE gold chart without its history');
+
+  // The UAE 22K price, as published, beside the AED rate; India's 22C rate and the jewellery valuation aren't charted
+  const UAE = [...HEAD, 'Gold 22K UAE (AED/g)'];
+  f.values[HISTORY_TAB] = [UAE, [day(1), 26.05, 13650, '', 398.5], [day(0), 26.1, 13600, '', 400.9]];
+  f.formulas[HISTORY_TAB] = f.values[HISTORY_TAB];
+  const gold = renderToStaticMarkup(<PriceMovements model={buildModel(f.values, f.formulas)} />);
+  assert.ok(gold.includes('Gold 22K (UAE)'));
+  assert.ok(gold.includes('AED 400.90'));
+  assert.ok(!/valuation/i.test(gold));
   assert.ok(/since/.test(html));
   assert.ok(html.includes('Daily values'), 'a table view of the same numbers');
 });

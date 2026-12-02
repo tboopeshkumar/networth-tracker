@@ -1,14 +1,12 @@
 import type { ReactNode } from 'react';
-import { cr, fmtDay, inr, isNum, num, signedPct, todaySerial } from '../../lib/format';
+import { fmtDay, isNum, num, price2, signedPct, todaySerial } from '../../lib/format';
 import type { Model } from '../../lib/model';
 import { lastDays, type RatePoint } from '../../lib/rateHistory';
-import { feedRateFor } from '../../lib/ratesFeed';
 import { PriceChart } from '../charts/PriceChart';
-import { TIP } from '../charts/Tooltip';
-import { Amount, CATEGORY_SLOT, Card, Label, Pill, cx } from '../ui';
+import { CATEGORY_SLOT, Card, Label, Pill, cx } from '../ui';
 
 const DAYS = 30;
-const GOLD_22C = 'Gold 22C (₹/g)';
+const GOLD_22K_UAE = 'Gold 22K UAE (AED/g)';
 
 /** The newest value, its move over the window, and the window's range: the chart's headline. */
 function Headline({ label, pts, show }: { label: string; pts: RatePoint[]; show: (v: number) => ReactNode }) {
@@ -30,22 +28,18 @@ function Headline({ label, pts, show }: { label: string; pts: RatePoint[]; show:
 }
 
 /**
- * How the AED → INR rate and the gold valuation moved over the last month,
- * from the Rates History tab. Two charts, each on its own scale: they measure
- * different things. Shown once there are at least two days to draw.
+ * How the AED → INR rate and the UAE 22K gold price moved over the last
+ * month, from the Rates History tab. Two charts, each on its own scale: they
+ * measure different things. Shown once there are at least two days to draw.
  */
 export function PriceMovements({ model }: { model: Model }) {
   const today = todaySerial();
   const aed = lastDays(model.rateHistory['AED → INR'], DAYS, today);
-  // The valuation is priced at whichever feed rate its cell reads; 22C unless it says otherwise
-  const v = model.jewellery?.valuation;
-  const goldLabel = feedRateFor(model.ratesFeed, v?.rateFormula)?.label ?? GOLD_22C;
-  const rate = lastDays(model.rateHistory[goldLabel], DAYS, today);
-  const grams = v && isNum(v.grams) ? v.grams : null;
-  const gold = grams ? rate.map((p) => ({ day: p.day, value: p.value * grams })) : rate;
+  const gold = lastDays(model.rateHistory[GOLD_22K_UAE], DAYS, today);
   if (aed.length < 2 && gold.length < 2) return null;
 
-  const rateOn = new Map(rate.map((p) => [p.day, p.value]));
+  const goldOn = new Map(gold.map((p) => [p.day, p.value]));
+  const aedOn = new Map(aed.map((p) => [p.day, p.value]));
   return (
     <Card title="Price movements" sub={`The last ${DAYS} days, from the Rates History tab`}>
       <div className="grid gap-6 md:grid-cols-2">
@@ -57,14 +51,8 @@ export function PriceMovements({ model }: { model: Model }) {
         )}
         {gold.length > 1 && (
           <div className="min-w-0">
-            {grams
-              ? <Headline label={v?.title ?? 'Current gold valuation'} pts={gold} show={(n) => <Amount value={n} />} />
-              : <Headline label={goldLabel} pts={gold} show={(n) => inr(n)} />}
-            <PriceChart
-              points={gold} slot={CATEGORY_SLOT.Gold} label={grams ? 'Gold valuation' : goldLabel}
-              tick={(n) => (grams ? cr(n) : inr(n))} value={(n) => (grams ? cr(n) : inr(n))}
-              more={(p) => grams && rateOn.has(p.day) ? <span className={TIP.sub}>{inr(rateOn.get(p.day))}/g · {num(grams)} g</span> : null}
-            />
+            <Headline label="Gold 22K (UAE)" pts={gold} show={(n) => `AED ${price2(n)}`} />
+            <PriceChart points={gold} slot={CATEGORY_SLOT.Gold} label="Gold 22K (UAE), AED per gram" tick={(n) => num(n, 0)} value={(n) => `AED ${price2(n)}`} />
           </div>
         )}
       </div>
@@ -74,17 +62,16 @@ export function PriceMovements({ model }: { model: Model }) {
         <summary className="cursor-pointer select-none text-xs text-ink-3 hover:text-ink-2">Daily values</summary>
         <div className="mt-2 max-h-64 overflow-y-auto">
           <table className="tbl">
-            <thead><tr><th>Date</th><th className="num">AED → INR</th><th className="num">{goldLabel}</th>{grams && <th className="num">Valuation</th>}</tr></thead>
+            <thead><tr><th>Date</th><th className="num">AED → INR</th><th className="num">Gold 22K (AED/g)</th></tr></thead>
             <tbody>
-              {[...new Set([...aed, ...rate].map((p) => p.day))].sort((a, b) => b - a).map((day) => {
-                const a = aed.find((p) => p.day === day)?.value;
-                const g = rateOn.get(day);
+              {[...new Set([...aed, ...gold].map((p) => p.day))].sort((a, b) => b - a).map((day) => {
+                const a = aedOn.get(day);
+                const g = goldOn.get(day);
                 return (
                   <tr key={day}>
                     <td>{fmtDay(day)}</td>
                     <td className={cx('num', !isNum(a) && 'text-ink-3')}>{isNum(a) ? num(a, 4) : '—'}</td>
-                    <td className={cx('num', !isNum(g) && 'text-ink-3')}>{isNum(g) ? inr(g) : '—'}</td>
-                    {grams && <td className="num">{isNum(g) ? cr(g * grams) : '—'}</td>}
+                    <td className={cx('num', !isNum(g) && 'text-ink-3')}>{isNum(g) ? price2(g) : '—'}</td>
                   </tr>
                 );
               })}
