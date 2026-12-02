@@ -277,6 +277,8 @@ export function buildViews(model: Model): View[] {
           ? <InvestedWorth invested={invested} worth={worth} money={(n) => `AED ${num(n, 0)}`} />
           : undefined,
         valuation: id === 'goldUae' && model.summaries.goldUae ? { line: goldPriceLine(model), edit: goldPriceEdit(model) } : undefined,
+        // The day the price is from, in the header, as the investment sections show theirs
+        note: id === 'goldUae' ? goldPriceDay(model) : undefined,
         columns: [
           { head: 'Bought', render: (r) => fmtDate(r.date) },
           { head: 'Source', render: (r) => text(r.source) },
@@ -564,6 +566,15 @@ function costsLine(model: Model, invested: number) {
   );
 }
 
+/** The day the UAE gold's price is from: the daily rate's, or the typed one's "Valued on". */
+function goldPriceDay(model: Model): string | undefined {
+  const S = model.summaries.goldUae;
+  if (!S) return undefined;
+  const daily = feedRateFor(model.ratesFeed, S.sellPrice?.formula);
+  const day = daily ? daily.rateDate : S.asOf?.value;
+  return isNum(day) ? fmtDay(day) : undefined;
+}
+
 /**
  * What the UAE gold is valued at: its sell price per gram, refreshed daily
  * from the Rates Feed or typed, or, without a price row, the typed value.
@@ -571,15 +582,11 @@ function costsLine(model: Model, invested: number) {
 function goldPriceLine(model: Model) {
   const S = model.summaries.goldUae;
   if (!S) return null;
-  const price = S.sellPrice;
-  const daily = feedRateFor(model.ratesFeed, price?.formula);
-  const when = daily ? `daily · ${fmtDay(daily.rateDate)}` : isNum(S.asOf?.value) ? `as of ${fmtDay(S.asOf.value)}` : null;
   return (
     <div className="px-1 text-xs text-ink-3">
-      {price
-        ? <>Sell price <b className="font-semibold text-ink tabular-nums">AED {price2(price.value)}</b>/g</>
+      {S.sellPrice
+        ? <>Sell price <b className="font-semibold text-ink tabular-nums">AED {price2(S.sellPrice.value)}</b>/g</>
         : <>Valued at <b className="font-semibold text-ink tabular-nums">AED {num(S.currentAed.value)}</b></>}
-      {when && <> · <span className={cx('whitespace-nowrap', daily && 'text-good')}>{daily && '● '}{when}</span></>}
     </div>
   );
 }
