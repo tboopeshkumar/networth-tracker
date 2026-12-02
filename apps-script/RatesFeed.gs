@@ -238,9 +238,11 @@ function fetchGoldUae_() {
 }
 
 /**
- * The "UAE Gold Rates (AED/g)" table: today's 24K price by time of day, and
- * yesterday's. The latest of today's; before the morning price is out,
- * yesterday's. The day comes from the date beside the table's title.
+ * The page's live 24K price (OGold's, moving with the market through the
+ * day), which dealers' buyback prices track most closely. Without it, the
+ * "UAE Gold Rates (AED/g)" table of Dubai retail rates: the latest of today's
+ * morning, afternoon and evening prices, or yesterday's before the morning
+ * one is out. The day comes from the date beside that table's title.
  */
 function parseGoldUae_(html) {
   const text = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
@@ -249,7 +251,15 @@ function parseGoldUae_(html) {
   const day = dated ? parseDayMonth_(dated[1]) : null;
   const number = (v) => { const n = Number(String(v || '').replace(/,/g, '')); return n > 0 ? n : 0; };
 
-  for (const rows of (html.match(/<table[\s\S]*?<\/table>/gi) || []).map(tableRows_)) {
+  const tables = (html.match(/<table[\s\S]*?<\/table>/gi) || []).map(tableRows_);
+  // Live: a header row of "24 Carat 24K", "22 Carat 22K"…, the prices under it
+  for (const rows of tables) {
+    const col = (rows[0] || []).findIndex((h) => /^24\s*carat\s*24k$/i.test(h));
+    const value = col < 0 ? 0 : number((rows[1] || [])[col]);
+    if (value > 0) return { value, ymd: day, source: 'Gulf News UAE (live)' };
+  }
+
+  for (const rows of tables) {
     const head = (rows[0] || []).map((h) => h.toLowerCase());
     const yesterday = head.indexOf('yesterday');
     if (head[0] !== 'type' || yesterday < 0) continue;

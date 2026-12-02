@@ -202,6 +202,10 @@ test('Rates: UAE 24K gold is the latest of the day\'s prices, or yesterday\'s be
   assert.deepEqual(JSON.parse(JSON.stringify(s.parseGoldUae_(page('434.00', '437.00')))), { value: 437, ymd: [2026, 12, 2], source: 'Gulf News UAE (afternoon)' });
   assert.deepEqual(JSON.parse(JSON.stringify(s.parseGoldUae_(page('', '')))), { value: 435.25, ymd: [2026, 12, 1], source: 'Gulf News UAE (yesterday)' });
   assert.throws(() => s.parseGoldUae_('<table><tr><th>Type</th></tr></table>'), /24 Carat price not found/);
+  // With the live price on the page, that one: it moves with the market through the day
+  const live = `${page('434.00', '437.00')}<div>Gold rates today by OGold LIVE</div>
+    <table><tr><th>24 Carat 24K</th><th>22 Carat 22K</th></tr><tr><td>437.35</td><td>400.90</td></tr></table>`;
+  assert.deepEqual(JSON.parse(JSON.stringify(s.parseGoldUae_(live))), { value: 437.35, ymd: [2026, 12, 2], source: 'Gulf News UAE (live)' });
 
   // In the feed: its own row, added the first time
   const sheets = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['Gold 22C (₹/g)', 10000, 's', 'x', 'x'], ['Gold 999 (₹/g)', 12000, 's', 'x', 'x'], ['AED → INR', 26.1, 's', 'x', 'x']]) };

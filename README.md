@@ -272,7 +272,7 @@ In the app, open *Rates & other inputs* → **AED → INR** → *Live rate from 
 | Gold 22C (₹/g) | Gulf News, India gold prices (the day's 22 Carat rate) |
 | Gold 999 (₹/g) | IBJA 999 closing rate, averaged over the last three business days — the formula sovereign gold bonds are redeemed at |
 | AED → INR | Google Finance USD → INR ÷ 3.6725 (the AED peg) |
-| Gold 24K UAE (AED/g) | Gulf News, UAE gold rates (the latest of the day's 24 Carat prices) |
+| Gold 24K UAE (AED/g) | Gulf News, UAE gold: the live 24 Carat price, which dealers' buyback prices track most closely (else the latest of the day's Dubai retail rates) |
 
 1. In **Extensions → Apps Script**, add a script file, paste `RatesFeed.gs` in, and also paste the updated `NavFeed.gs` (it adds the menu items). Save and reload the sheet.
 2. **Net Worth** menu → **Refresh gold & AED rates now**. The first run asks you to approve fetching from the web.
