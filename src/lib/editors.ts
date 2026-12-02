@@ -42,7 +42,7 @@ export type EditableRow = 'mf' | 'equity' | 'sgb' | 'fd' | 'bankInr' | 'bankAed'
 export type AddableId = 'mf' | 'fd' | 'goldUae' | 'silverUae' | 'trend' | 'bankInr' | 'bankAed' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards';
 export type CellPath =
   | 'cells.fxAedInr' | 'cells.fxUsdAed' | 'cells.npsInvested' | 'cells.npsGain'
-  | 'summaries.goldUae.currentAed' | 'summaries.silverUae.sellPrice';
+  | 'summaries.goldUae.currentAed' | 'summaries.goldUae.sellPrice' | 'summaries.silverUae.sellPrice';
 
 export type EditRequest =
   | { kind: 'row'; id: EditableRow; key: string }
@@ -337,6 +337,8 @@ function cellEditor(model: Model, path: CellPath): EditorDef {
       return withAsOf(money('v', 'NPS gain (₹)', ref.value), 'NPS gain');
     case 'summaries.goldUae.currentAed':
       return valued('goldUae', money('v', 'Current value (AED)', ref.value, { aed: true }), 'Gold (UAE) current value', `You hold ${num(model.summaries.goldUae?.qty.value)} g.`);
+    case 'summaries.goldUae.sellPrice':
+      return valued('goldUae', number('v', 'Sell price (AED per gram)', ref.value), 'Gold (UAE) sell price', `Current value is calculated from this × ${num(model.summaries.goldUae?.qty.value)} g.`);
     case 'summaries.silverUae.sellPrice':
       return valued('silverUae', number('v', 'Sell price (AED per oz)', ref.value), 'Silver sell price', `Current value is calculated from this × ${num(model.summaries.silverUae?.qty.value)} oz.`);
   }

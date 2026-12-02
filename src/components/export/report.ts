@@ -138,7 +138,8 @@ export function buildReport(model: Model, values: Grids, opts: { sheetTitle: str
   if (C.fxUsdAed) inputs.push(['USD to AED rate (pegged)', num(C.fxUsdAed.value, 4)]);
   if (C.npsInvested) inputs.push(['NPS contributions', `${inr(C.npsInvested.value)} as of ${fmtDate(C.npsAsOf?.value)}`]);
   if (C.npsGain) inputs.push(['NPS gain', inr(C.npsGain.value)]);
-  if (S.goldUae) inputs.push(['Gold (UAE) current value', `AED ${num(S.goldUae.currentAed.value)} for ${num(S.goldUae.qty.value)} g`]);
+  if (S.goldUae?.sellPrice) inputs.push(['Gold (UAE) sell price', `AED ${num(S.goldUae.sellPrice.value)} per g, ${num(S.goldUae.qty.value)} g held`]);
+  else if (S.goldUae) inputs.push(['Gold (UAE) current value', `AED ${num(S.goldUae.currentAed.value)} for ${num(S.goldUae.qty.value)} g`]);
   if (S.silverUae?.sellPrice) inputs.push(['Silver sell price', `AED ${num(S.silverUae.sellPrice.value)} per oz, ${num(S.silverUae.qty.value)} oz held`]);
   for (const f of model.ratesFeed) inputs.push([`${f.label} (daily feed)`, `${isNum(f.value) ? num(f.value, 4) : '—'} · ${f.source} · ${fmtDate(f.rateDate)}`]);
   if (inputs.length) sections.push({ heading: 'Rates and other inputs', table: table(['Input', 'Value'], inputs, [false, true]) });

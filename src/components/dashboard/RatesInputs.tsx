@@ -35,7 +35,10 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
   const dated = (v: unknown, rest: string, undated: string) => (isNum(v) ? `As of ${fmtDay(v)} · ${rest}` : undated);
   if (S.goldUae) {
     const g = `${num(S.goldUae.qty.value)} g`;
-    tiles.push({ label: 'Gold (UAE) value', value: `AED ${num(S.goldUae.currentAed.value)}`, note: dated(S.goldUae.asOf?.value, g, `${g} held`), path: 'summaries.goldUae.currentAed' });
+    // With a price per gram row, the current value is worked out from it: the price is what's typed
+    tiles.push(S.goldUae.sellPrice
+      ? { label: 'Gold (UAE) sell price', value: `AED ${num(S.goldUae.sellPrice.value)}`, note: dated(S.goldUae.asOf?.value, 'per g', `per g · ${g} held`), path: 'summaries.goldUae.sellPrice' }
+      : { label: 'Gold (UAE) value', value: `AED ${num(S.goldUae.currentAed.value)}`, note: dated(S.goldUae.asOf?.value, g, `${g} held`), path: 'summaries.goldUae.currentAed' });
   }
   if (S.silverUae?.sellPrice) {
     tiles.push({ label: 'Silver sell price', value: `AED ${num(S.silverUae.sellPrice.value)}`, note: dated(S.silverUae.asOf?.value, 'per oz', `per oz · ${num(S.silverUae.qty.value)} oz held`), path: 'summaries.silverUae.sellPrice' });

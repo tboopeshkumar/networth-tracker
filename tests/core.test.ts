@@ -868,6 +868,35 @@ withFixture('add a row above a total', async () => {
   assert.equal(m2.tables.mf.totalRow, n0(model.tables.mf.totalRow) + 1, 'total row still below');
 });
 
+withFixture('gold with a per-gram "Value" row: that is the price to edit, and the current value stays a formula', async () => {
+  const f = fixture();
+  const { model: m0 } = await loadAll(new DemoSheets(fixture()));
+  const S0 = m0.summaries.goldUae!;
+  // A "Value" row under the block, the current value worked out from it
+  const row = Math.max(...[S0.investedAed.row, S0.currentAed.row, S0.asOf?.row].map(n0)) + 1;
+  const label = S0.asOfLabel?.col ?? 1;
+  for (const g of [f.values['Gold (UAE)'], f.formulas['Gold (UAE)']]) {
+    while (g.length <= row) g.push([]);
+    g[row][label] = 'Value';
+    g[row][S0.currentAed.col] = 425.82;
+  }
+  f.formulas['Gold (UAE)'][S0.currentAed.row!][S0.currentAed.col] = `=E1*D${row + 1}`;
+  const demo = new DemoSheets(f);
+  const { model, data } = await loadAll(demo);
+  const S = model.summaries.goldUae!;
+  assert.equal(S.sellPrice?.row, row);
+  assert.equal(S.sellPrice?.value, 425.82);
+  assert.notEqual(S.asOf?.row, row, '"Valued on" is not the price');
+
+  const edit = editorFor(model, data, { kind: 'cell', path: 'summaries.goldUae.sellPrice' });
+  assert.equal(edit.fields[0].label, 'Sell price (AED per gram)');
+  const { plan } = edit.build({ v: '430.5', asOf: '2026-12-02' });
+  await execute(demo, plan);
+  const after = await loadAll(demo);
+  assert.equal(after.model.summaries.goldUae!.sellPrice?.value, 430.5);
+  assert.equal(after.data.formulas['Gold (UAE)'][S.currentAed.row!][S.currentAed.col], `=E1*D${row + 1}`, 'the formula is left alone');
+});
+
 withFixture('metal purchase turns the typed summary into a growing SUM', async () => {
   const demo = new DemoSheets(fixture());
   const { model } = await loadAll(demo);

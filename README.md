@@ -216,7 +216,7 @@ Each Net Worth line drills into its holdings by following its own formula. For e
 | Add a UAE gold or silver purchase | A new row, and the summary's *Invested* and *Quantity* cells become `SUM` formulas |
 | Add a monthly snapshot | A new row in *Monthly Trend*, with its helper formulas copied from the row above |
 | Link a family loan to its ledger | The loan's balance in Receivables becomes a formula pointing at the ledger's Net Balance |
-| FX, NPS, gold value, silver price | That single cell |
+| FX, NPS, gold value or price, silver price | That single cell, and the *Valued on* date under the metal's summary. With a *Value* (or *Sell price*) row under the Gold (UAE) summary, holding the price per gram, the app edits that price and leaves the *Current Value* formula to work out the rest |
 
 Not in the app yet (do these in the sheet): adding equity accounts, SGB tranches or bank accounts, editing ledger entries, and closing FDs.
 

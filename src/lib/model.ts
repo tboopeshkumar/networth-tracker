@@ -492,7 +492,9 @@ export function buildModel(values: Grids, formulas: Grids): Model {
     const aed = colOf('AED');
     const inv = rowOf(/^invested$/i);
     const cur = rowOf(/^current value$/i);
-    const sell = rowOf(/sell price/i);
+    // The price the current value is worked out from: "Sell price" (silver, per oz), or a plain
+    // "Value" row (gold, per gram). Not "Current value" or "Valued on".
+    const sell = rowOf(/^(sell (price|value)|price|value)\b/i);
     // The date sits in the AED column of its own row. A sheet without one gets it on the
     // first empty row under the block, the first time a value is edited from the app.
     const dated = rowOf(AS_OF);
