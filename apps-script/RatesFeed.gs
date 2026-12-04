@@ -14,10 +14,11 @@
  *   =VLOOKUP("Gold 22C (₹/g)", 'Rates Feed'!A:B, 2, FALSE)
  * The UAE 24K and 22K rates (AED per gram) are there too: 24K is Gulf News's
  * live price, 22K the Dubai rate its historical page publishes for the day.
- * Both are read from the data Gulf News embeds in its pages (its tables only
- * when that's missing), so a redesign doesn't break them. If Gulf News fails
- * altogether, they're estimated from the world spot price instead, marked
- * "Estimated from spot" in column C and as a warning in Feed Status. The 24K rate can price gold
+ * The Gulf News rates (India 22C, UAE 24K and 22K) are read from the data the
+ * pages embed (their tables only when that's missing), so a redesign doesn't
+ * break them. If Gulf News fails altogether, they're estimated from the world
+ * spot price instead, marked "Estimated from spot" in column C and as a
+ * warning in Feed Status. The 24K rate can price gold
  * held in the UAE; a dealer buys back a little under it, e.g. 2.5% less:
  *   =ROUND(VLOOKUP("Gold 24K UAE (AED/g)", 'Rates Feed'!A:B, 2, FALSE) * (1 - 2.5%), 2)
  * Silver's world spot price, in AED per troy ounce, is there too
@@ -27,9 +28,9 @@
  * Each day's rates are also kept in a "Rates History" tab, one row per day:
  *   A Date (text, yyyy-mm-dd)   B AED → INR   C Gold 22C (₹/g)   D Gold 999 (₹/g)
  *   E Gold 24K UAE (AED/g)   F Gold 22K UAE (AED/g)   G Silver UAE (AED/oz)
- * The first run fills in about a month at once: Gulf News lists 30 days of
- * 22C prices, and Google Finance has past USD → INR closes. The web app
- * charts it. Rows older than 400 days are removed.
+ * The first run fills in what the sources hold at once: about six months of
+ * Gulf News's India 22C and Dubai 22K rates, and Google Finance's past
+ * USD → INR closes. The web app charts it. Rows older than 400 days are removed.
  *
  * A rate that fails to fetch, or comes back far from its previous value,
  * keeps its previous value, so nothing that depends on it breaks; column E
@@ -55,6 +56,8 @@ const TROY_OZ_G = 31.1035;
 // and 22K is always 92.6% of 24K. Only for estimates when Gulf News can't be read.
 const UAE_24K_OVER_SPOT = 1.0136;
 const UAE_22K_OF_24K = 0.926;
+// India 22C ran about 6% over spot in rupees (import duty and GST), drifting 3-7%, Jun-Dec 2026
+const INDIA_22C_OVER_SPOT = 1.06;
 const AED_USD_PEG = 3.6725;
 const HISTORY_TAB = 'Rates History';
 const RATE_LABELS = [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL, SILVER_UAE_LABEL];
@@ -133,27 +136,35 @@ function refreshRates_(warn, labels) {
       warn(label + ' not refreshed: ' + e.message + '.');
     }
   };
-  if (only.includes(GOLD_LABEL)) put(GOLD_LABEL, fetchGold22_);
-  if (only.includes(GOLD999_LABEL)) put(GOLD999_LABEL, fetchGold999_);
   if (only.includes(AED_LABEL)) put(AED_LABEL, () => fetchAedInr_(sh));
-  // Gulf News, or failing that an estimate from spot, said so in Feed Status
+  // Gulf News, or failing that an estimate from the world spot price (US dollars a troy
+  // ounce, turned into the rate by `price`), said so in Feed Status
   let spot = null;
-  const orSpot = (label, read, share) => () => {
+  const orSpot = (label, read, price) => () => {
     try {
       return read();
     } catch (e) {
+      let value;
       try {
         spot = spot || parseSpot_(fetchPage_(GOLD_SPOT_URL, 'gold-api.com'), 'gold');
+        value = Math.round(price(spot.usd) * 100) / 100;
       } catch (e2) {
         throw new Error(e.message + ', and no spot price to estimate from (' + e2.message + ')');
       }
-      const usd = spot.usd;
       warn(label + ': ' + e.message + '; estimated from the world spot price instead.');
-      return { value: Math.round(usd * AED_USD_PEG / TROY_OZ_G * UAE_24K_OVER_SPOT * share * 100) / 100, ymd: spot.ymd, source: 'Estimated from spot (gold-api.com)' };
+      return { value, ymd: spot.ymd, source: 'Estimated from spot (gold-api.com)' };
     }
   };
-  if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, orSpot(GOLD_UAE_LABEL, () => parseGoldUae_(fetchGoldUaePage_(), 24), 1));
-  if (only.includes(GOLD22_UAE_LABEL)) put(GOLD22_UAE_LABEL, orSpot(GOLD22_UAE_LABEL, () => parseGoldUaeHistory_(fetchPage_(GOLD_UAE_HISTORY_URL, 'Gulf News'), '22K'), UAE_22K_OF_24K));
+  const aedPerGram = (usd) => usd * AED_USD_PEG / TROY_OZ_G * UAE_24K_OVER_SPOT;
+  const inrPerGram = (usd) => {
+    const aed = sh.getRange(rateRow_(sh, AED_LABEL), 2).getValue();
+    if (!(typeof aed === 'number' && aed > 0)) throw new Error('no AED → INR rate to convert it');
+    return usd * aed * AED_USD_PEG / TROY_OZ_G * INDIA_22C_OVER_SPOT;
+  };
+  if (only.includes(GOLD_LABEL)) put(GOLD_LABEL, orSpot(GOLD_LABEL, fetchGold22_, inrPerGram));
+  if (only.includes(GOLD999_LABEL)) put(GOLD999_LABEL, fetchGold999_);
+  if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, orSpot(GOLD_UAE_LABEL, () => parseGoldUae_(fetchGoldUaePage_(), 24), aedPerGram));
+  if (only.includes(GOLD22_UAE_LABEL)) put(GOLD22_UAE_LABEL, orSpot(GOLD22_UAE_LABEL, () => parseGoldUaeHistory_(fetchPage_(GOLD_UAE_HISTORY_URL, 'Gulf News'), '22K'), (usd) => aedPerGram(usd) * UAE_22K_OF_24K));
   if (only.includes(SILVER_UAE_LABEL)) put(SILVER_UAE_LABEL, fetchSilverUae_);
   if (!fresh) throw new Error('No rate could be refreshed, so the previous ones were kept.');
 
@@ -213,14 +224,16 @@ function updateRateHistory_(history) {
 /* ---------- 22C gold, India (Gulf News) ---------- */
 
 function fetchGold22_() {
-  const res = UrlFetchApp.fetch(GOLD_URL, { muteHttpExceptions: true, followRedirects: true });
-  if (res.getResponseCode() !== 200) throw new Error('Gulf News returned HTTP ' + res.getResponseCode());
-  return parseGold22_(res.getContentText());
+  return parseGold22_(fetchPage_(GOLD_URL, 'Gulf News'));
 }
 
-// Two tables on the page: today's prices by time of day, and a dated history
-// whose first row is the latest day. Prefer the history, as it carries the date.
+// The page's own data behind its history table first: about six months of dated
+// rates, today's included. Without it, its two tables: a dated history whose first
+// row is the latest day (preferred, as it carries the date), and today's prices by
+// time of day.
 function parseGold22_(html) {
+  const data = embeddedHistory_(html, 22);
+  if (data) return Object.assign(data, { source: 'Gulf News' });
   const tables = (html.match(/<table[\s\S]*?<\/table>/gi) || []).map(tableRows_);
   const number = (s) => {
     const m = /^\d[\d,]*(\.\d+)?/.exec(s || '');
@@ -229,7 +242,7 @@ function parseGold22_(html) {
 
   for (const rows of tables) {
     const head = rows[0] || [];
-    const col = head.findIndex((c) => /^22\s*carat/i.test(c));
+    const col = head.findIndex((c) => /^22\s*(carat|k)\b/i.test(c));
     if (col < 0 || !/^date$/i.test(head[0] || '')) continue;
     // Newest first; every dated row also goes into the Rates History tab
     const history = rows.slice(1)
@@ -286,16 +299,8 @@ function fetchPage_(url, name) {
  * table: Date | 24K | 22K | 21K | 18K | 14K, newest first, about 30 days.
  */
 function parseGoldUaeHistory_(html, carat) {
-  // The data behind the table: [{ date: 'yyyy-mm-dd', carat24, carat22, … }], about six months
-  const data = embeddedJson_(html, 'historicalGoldApiData');
-  const key = 'carat' + String(carat).replace(/k$/i, '');
-  if (Array.isArray(data)) {
-    const history = data
-      .map((d) => ({ ymd: /^\d{4}-\d{2}-\d{2}$/.test(d && d.date) ? d.date.split('-').map(Number) : null, value: Number(d && d[key]) }))
-      .filter((h) => h.ymd && h.value > 0)
-      .sort((a, b) => dayKey_(b.ymd).localeCompare(dayKey_(a.ymd)));
-    if (history.length) return { value: history[0].value, ymd: history[0].ymd, source: 'Gulf News UAE (Dubai rate)', history };
-  }
+  const data = embeddedHistory_(html, carat);
+  if (data) return Object.assign(data, { source: 'Gulf News UAE (Dubai rate)' });
   for (const rows of (html.match(/<table[\s\S]*?<\/table>/gi) || []).map(tableRows_)) {
     const head = (rows[0] || []).map((h) => h.toUpperCase());
     const col = head.indexOf(String(carat).toUpperCase());
@@ -358,6 +363,23 @@ function parseGoldUae_(html, carat) {
     }
   }
   throw new Error(k + ' Carat price not found in the UAE gold rates on the Gulf News page');
+}
+
+/**
+ * A Gulf News gold page's own data behind its history table, for a carat
+ * ('22K', 22…): [{ date: 'yyyy-mm-dd', carat24, carat22, … }], about six
+ * months. The newest as { value, ymd }, all of it as history, newest first;
+ * null when the page doesn't have it.
+ */
+function embeddedHistory_(html, carat) {
+  const data = embeddedJson_(html, 'historicalGoldApiData');
+  if (!Array.isArray(data)) return null;
+  const key = 'carat' + String(carat).replace(/k$/i, '');
+  const history = data
+    .map((d) => ({ ymd: /^\d{4}-\d{2}-\d{2}$/.test(d && d.date) ? d.date.split('-').map(Number) : null, value: Number(d && d[key]) }))
+    .filter((h) => h.ymd && h.value > 0)
+    .sort((a, b) => dayKey_(b.ymd).localeCompare(dayKey_(a.ymd)));
+  return history.length ? { value: history[0].value, ymd: history[0].ymd, history } : null;
 }
 
 /**

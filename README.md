@@ -276,7 +276,7 @@ In the app, open *Rates & other inputs* → **AED → INR** → *Live rate from 
 | Gold 22K UAE (AED/g) | Gulf News's historical gold rates page: the day's Dubai 22K rate, as published; shown under *Rates & other inputs* and charted under *Price movements*. The first run fills in the six months the page holds |
 | Silver UAE (AED/oz) | gold-api.com's world spot silver price (XAG, US dollars per troy ounce) × 3.6725; shown under *Rates & other inputs* as *Silver spot* |
 
-Both UAE gold rates are read from the data Gulf News embeds in its pages, not from their tables, so a redesign doesn't break them (the tables are read only if that data is missing). If Gulf News can't be read at all, they're estimated from the world spot price (gold-api.com): 24K at 1.36% over spot, 22K at 92.6% of that, as measured against the published rates over three months. An estimate says *Estimated from spot* in the feed's Source column and shows as a warning under *Worth a look*.
+The Gulf News rates (India 22C, UAE 24K and 22K) are read from the data Gulf News embeds in its pages, not from their tables, so a redesign doesn't break them (the tables are read only if that data is missing). If Gulf News can't be read at all, they're estimated from the world spot price (gold-api.com), at premiums measured against the published rates: UAE 24K at 1.36% over spot and 22K at 92.6% of that; India 22C at about 6% over spot in rupees (converted at the feed's AED → INR rate × 3.6725), which drifts more with duty and demand. An estimate says *Estimated from spot* in the feed's Source column and shows as a warning under *Worth a look*.
 
 1. In **Extensions → Apps Script**, add a script file, paste `RatesFeed.gs` in, and also paste the updated `NavFeed.gs` (it adds the menu items). Save and reload the sheet.
 2. **Net Worth** menu → **Refresh gold & AED rates now**. The first run asks you to approve fetching from the web.
@@ -300,7 +300,7 @@ A `Credit Cards` tab headed **Card | Type | Limit (AED)**, one row per card, sho
 
 ### Price history
 
-`RatesFeed.gs` also keeps a `Rates History` tab: one row per day with AED → INR, Gold 22C and Gold 999. Its first run fills in about a month at once (Gulf News lists 30 days of 22C prices, and Google Finance has past USD → INR closes); after that each daily refresh adds a row, and rows older than 400 days are removed. The app charts the last 30 days under **Price movements**: the AED → INR rate, and the UAE 22K gold price. The UAE gold and silver rates are kept there too. No setup beyond pasting the updated `RatesFeed.gs` and running **Refresh gold & AED rates now** once.
+`RatesFeed.gs` also keeps a `Rates History` tab: one row per day with AED → INR, the gold rates and silver. Its first run fills in what the sources hold at once (about six months of Gulf News's India 22C and Dubai 22K rates, and about a month of Google Finance's USD → INR closes); after that each daily refresh adds a row, and rows older than 400 days are removed. The app charts the last 30 days under **Price movements**: the AED → INR rate, and the UAE 22K gold price. The UAE gold and silver rates are kept there too. No setup beyond pasting the updated `RatesFeed.gs` and running **Refresh gold & AED rates now** once.
 
 ### Daily NPS NAVs
 

@@ -274,6 +274,34 @@ test('Rates: when Gulf News can\'t be read, UAE gold is estimated from spot and 
   assert.match(String(status(none as Record<string, Sheet>, 'Gold & AED rates')![2]), /no spot price to estimate from/);
 });
 
+test('Rates: India 22C comes from the page\'s embedded data, then its tables, as the header now reads', () => {
+  const s = scripts({}, () => ({}));
+  // Made-up rupee prices, laid out as Gulf News has them
+  const today = `<table><tr><th>Type</th><th>Morning</th><th>Afternoon</th><th>Evening</th><th>Yesterday</th></tr>
+    <tr><td>22 Carat</td><td>11,800₹118,000 / 10g</td><td>11,655₹116,550 / 10g</td><td></td><td>11,910₹119,100 / 10g</td></tr></table>`;
+  const table = `${today}<table><tr><th>Date</th><th>24K</th><th>22K</th></tr><tr><td>4 Dec 2026</td><td>12,715</td><td>11,655</td></tr><tr><td>3 Dec 2026</td><td>12,993</td><td>11,910</td></tr></table>`;
+  const embedded = `${table}<script>x={"historicalGoldApiData":[{"date":"2026-12-04","carat22":11655,"carat21":0},{"date":"2026-06-07","carat22":14000,"carat21":0}]}</script>`;
+  const plain = (r: unknown) => JSON.parse(JSON.stringify(r)) as { value: number; ymd: number[] | null; source: string; history?: unknown[] };
+  const e = plain(s.parseGold22_(embedded));
+  assert.deepEqual([e.value, e.ymd, e.source, e.history?.length], [11655, [2026, 12, 4], 'Gulf News', 2]);
+  const t = plain(s.parseGold22_(table));
+  assert.deepEqual([t.value, t.ymd, t.history?.length], [11655, [2026, 12, 4], 2], 'a "22K" header, as the table now has');
+  const d = plain(s.parseGold22_(today));
+  assert.deepEqual([d.value, d.ymd, d.source], [11655, null, 'Gulf News (today)']);
+});
+
+test('Rates: when Gulf News can\'t be read, India 22C is estimated from spot in rupees, at today\'s AED rate', () => {
+  const sheets = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['Gold 22C (₹/g)', 11000, 's', 'x', 'x'], ['AED → INR', 25, 's', 'x', 'x']]) };
+  const t = scripts(sheets, (url) => (url === 'https://api.gold-api.com/price/XAU'
+    ? { text: '{"currency":"USD","price":3700,"updatedAt":"2026-12-04T10:00:00Z"}' } : { code: 503 }));
+  t.fetchAedInr_ = () => ({ value: 25.3, ymd: null, source: 'Google Finance' });
+  t.fetchAedHistory_ = () => [];
+  t.fetchGold999_ = () => { throw new Error('IBJA down'); };
+  runInNewContext('refreshRates()', t);
+  const row = sheets['Rates Feed'].rows.find((r) => r[0] === 'Gold 22C (₹/g)')!;
+  assert.deepEqual(row.slice(1, 3), [Math.round(3700 * 25.3 * 3.6725 / 31.1035 * 1.06 * 100) / 100, 'Estimated from spot (gold-api.com)'], 'today\'s AED rate, fetched first');
+});
+
 test('Rates: silver is gold-api.com\'s dollar spot price, in AED at the peg, dated by its own day', () => {
   const s = scripts({}, () => ({}));
   const r = JSON.parse(JSON.stringify(s.parseSilver_('{"currency":"USD","name":"Silver","price":44.418499,"symbol":"XAG","updatedAt":"2026-12-02T17:51:15Z"}')));
