@@ -6,9 +6,15 @@
 // titles, so no section or person names are hardcoded.
 
 import { isNum, n0, type Cell } from './format';
-import type { Grid } from './model';
+import type { Grid, Table } from './model';
 
 export const JEWELLERY_TAB = 'Jewels';
+
+/** The column headings, as the sheet words them */
+export const JEWEL_HEADERS: Record<Field, string> = {
+  date: 'Date', grams: 'Grams', amount: 'Amount', currency: 'Cur.', making: 'Making', vat: 'VAT',
+  total: 'Total', perGram: 'Per Gram', item: 'Item', shop: 'Shop', location: 'Location',
+};
 
 const FIELDS = {
   date: 'date', grams: 'grams', amount: 'amount', currency: 'cur.', making: 'making', vat: 'vat',
@@ -21,6 +27,8 @@ export type JewelRow = Partial<Record<Field, Cell>> & { _row: number; _key: stri
 export interface JewelSection {
   title: string;
   rows: JewelRow[];
+  /** where the list sits in the tab, for adding a piece to it */
+  table: Table;
   /** false for record-only sections such as exchanged or sold pieces */
   held: boolean;
   grams: number;
@@ -92,9 +100,11 @@ export function readJewellery(grid: Grid | undefined, formulas?: Grid): Jeweller
 
     const rows: JewelRow[] = [];
     const seen: Record<string, number> = {};
+    let totalRow: number | null = null;
     for (let i = h + 1; i < grid.length; i++) {
       const row = grid[i] ?? [];
-      if (isHeader(row) || labelOnly(row) || /^(total|current gold valuation)/i.test(String(row[0] ?? ''))) break;
+      if (/^total/i.test(String(row[0] ?? ''))) { totalRow = i; break; }
+      if (isHeader(row) || labelOnly(row) || /^current gold valuation/i.test(String(row[0] ?? ''))) break;
       if (!filled(row).length) continue;
       const rec: JewelRow = { _row: i, _key: '' };
       for (const [f, c] of Object.entries(cols) as [Field, number][]) {
@@ -108,9 +118,18 @@ export function readJewellery(grid: Grid | undefined, formulas?: Grid): Jeweller
       rows.push(rec);
     }
 
+    const at = Object.values(cols);
     sections.push({
       title,
       rows,
+      table: {
+        spec: {
+          tab: JEWELLERY_TAB, anchor: 'grams', key: ['item', 'date', 'grams'], end: /^total/i,
+          headers: Object.fromEntries((Object.keys(cols) as Field[]).map((f) => [f, JEWEL_HEADERS[f]])),
+        },
+        headerRow: h, cols, firstRow: h + 1, lastRow: rows.at(-1)?._row ?? h, totalRow,
+        minCol: Math.min(...at), maxCol: Math.max(...at),
+      },
       held: !/exchang|no longer|sold/i.test(title),
       grams: rows.reduce((a, r) => a + n0(r.grams), 0),
       headerRow: h,

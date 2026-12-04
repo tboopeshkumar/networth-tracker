@@ -3,8 +3,8 @@
 
 import { a1, fmtDate, inr, isNum, isoToSerial, num, todaySerial, type Cell } from './format';
 import {
-  AS_OF_LABEL, isFormula, isLedgerId, rowsOf, tableOf,
-  type LedgerId, type Model, type Row, type SpecId, type SummaryId, type TableId,
+  AS_OF_LABEL, isFormula, isJewelId, isLedgerId, rowsOf, tableOf,
+  type JewelId, type LedgerId, type Model, type Row, type SpecId, type SummaryId, type TableId,
 } from './model';
 import type { SheetData } from './sheets';
 import {
@@ -49,7 +49,7 @@ export type EditRequest =
   | { kind: 'cell'; path: CellPath }
   /** a Rates Feed rate's last fetched value, by its label */
   | { kind: 'feed'; label: string }
-  | { kind: 'add'; id: AddableId | LedgerId }
+  | { kind: 'add'; id: AddableId | LedgerId | JewelId }
   | { kind: 'link'; sheet: string }
   | { kind: 'remove'; id: RemovableRow | LedgerId; key: string }
   | { kind: 'reorder'; id: ReorderableId; keys: string[] };
@@ -402,7 +402,7 @@ function totalCovering(model: Model, data: SheetData, id: TableId, field: string
   };
 }
 
-function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId): EditorDef {
+function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | JewelId): EditorDef {
   const today = todaySerial();
   const holders = uniq([...model.rows.mf, ...model.rows.fd, ...model.rows.sgb, ...model.rows.networth].map((r) => r.holder))
     .filter((h) => h.length < 30);
@@ -442,6 +442,53 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId): Edi
       return { plan: planInsert(model, tableId, cells, shown, title, {}, afterOpen(tableId)), warn: [] };
     },
   });
+
+  // A piece of jewellery, in one of the Jewels tab's lists: the fields that list has columns for
+  if (isJewelId(id)) {
+    const tbl = tableOf(model, id);
+    const S = model.jewellery?.sections[Number(id.slice('jewels:'.length))];
+    if (!tbl || !S) throw new Error('That list is no longer in the sheet. Refresh and try again.');
+    const all = model.jewellery!.sections.flatMap((x) => x.rows);
+    const commonest = (xs: unknown[]) => {
+      const n = new Map<string, number>();
+      for (const x of xs) if (x !== '' && x !== undefined && x !== null) n.set(String(x), (n.get(String(x)) ?? 0) + 1);
+      return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+    };
+    const currencies = uniq(all.map((r) => r.currency)).filter((c) => /^[A-Z]{3}$/.test(c));
+    const offered: Field[] = [
+      text('item', 'Item', '', { required: true }),
+      number('grams', 'Grams', '', { required: true }),
+      date('date', 'Bought on', today),
+      { name: 'currency', label: 'Currency', type: 'select', value: commonest(S.rows.map((r) => r.currency)) || currencies[0] || 'INR', options: uniq([...currencies, 'INR', 'AED']).map((c) => [c, c]) },
+      number('amount', 'Amount', ''),
+      number('making', 'Making', ''),
+      number('vat', 'VAT', ''),
+      number('total', 'Total', '', { hint: 'Leave empty to add up Amount, Making and VAT.' }),
+      number('perGram', 'Per gram', '', { hint: 'The gold rate on the bill.' }),
+      text('shop', 'Shop', '', { list: uniq(all.map((r) => r.shop)) }),
+      text('location', 'Kept at', '', { list: uniq(all.map((r) => r.location)) }),
+    ];
+    const fields = offered.filter((f) => tbl.cols[f.name] !== undefined);
+    const title = `Add to ${S.title}`;
+    return {
+      title, fields,
+      hint: tbl.totalRow === null ? 'Added at the end of the list.' : 'Added at the end of the list, above its total.',
+      build(vals) {
+        const { cells, shown } = collect(fields, vals);
+        const parts = ['amount', 'making', 'vat'].filter((f) => cells[f] && 'number' in cells[f]);
+        if (!cells.total && parts.length && tbl.cols.total !== undefined) {
+          const sumOf = parts.reduce((a, f) => a + (cells[f] as { number: number }).number, 0);
+          cells.total = V.number(sumOf);
+          shown.total = display({ type: 'number' }, cells.total);
+        }
+        const plan = planInsert(model, id, cells, shown, title);
+        // The new row copies the one above; say so only when that brings formulas with it
+        const above = data.formulas[tbl.spec.tab]?.[tbl.lastRow] ?? [];
+        if (!above.some(isFormula)) plan.changes = plan.changes.filter((c) => c.where !== 'Formula columns');
+        return { plan, warn: [] };
+      },
+    };
+  }
 
   // A family-loan ledger: one dated entry, plus whichever note columns that ledger keeps
   if (isLedgerId(id)) {

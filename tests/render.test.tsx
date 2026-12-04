@@ -76,8 +76,10 @@ test('sections that record a holder can be narrowed to one, and only those', asy
   if (!existsSync(FIX)) return;
   const { model } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
   const views = buildViews(model);
-  const withHolders = views.filter((v) => v.holders).map((v) => v.id).sort();
+  const withHolders = views.filter((v) => v.holders && !v.id.startsWith('jewels:')).map((v) => v.id).sort();
   assert.deepEqual(withHolders, ['bankAed', 'bankInr', 'fd', 'mf', 'sgb']);
+  // Jewellery lists narrow by where the pieces are kept instead
+  assert.ok(views.filter((v) => v.id.startsWith('jewels:')).every((v) => v.holders?.label === 'Kept at'));
 
   for (const v of views.filter((x) => x.holders)) {
     const names = holdersIn(v);

@@ -274,14 +274,18 @@ export interface Model {
 /** A family-loan ledger's entries, addressed like a table: "ledger:" + its tab's name. */
 export type LedgerId = `ledger:${string}`;
 /** Anything rows can be written to: a fixed table, or a ledger tab. */
-export type TableId = SpecId | LedgerId;
+/** A list on the Jewels tab, by its place among the tab's lists */
+export type JewelId = `jewels:${number}`;
+export type TableId = SpecId | LedgerId | JewelId;
 export const isLedgerId = (id: string): id is LedgerId => id.startsWith('ledger:');
+export const isJewelId = (id: string): id is JewelId => /^jewels:\d+$/.test(id);
 const ledgerOf = (model: Model, id: LedgerId): Ledger | undefined => model.ledgers[id.slice('ledger:'.length)];
+const jewelsOf = (model: Model, id: JewelId) => model.jewellery?.sections[Number(id.slice('jewels:'.length))];
 
 export const tableOf = (model: Model, id: TableId): Table | null =>
-  (isLedgerId(id) ? ledgerOf(model, id)?.table ?? null : model.tables[id]);
+  (isLedgerId(id) ? ledgerOf(model, id)?.table ?? null : isJewelId(id) ? jewelsOf(model, id)?.table ?? null : model.tables[id]);
 export const rowsOf = (model: Model, id: TableId): Row[] =>
-  (isLedgerId(id) ? ledgerOf(model, id)?.rows ?? [] : model.rows[id] as Row[]);
+  (isLedgerId(id) ? ledgerOf(model, id)?.rows ?? [] : isJewelId(id) ? (jewelsOf(model, id)?.rows ?? []) as unknown as Row[] : model.rows[id] as Row[]);
 
 /* ---------- parsing ---------- */
 

@@ -59,8 +59,13 @@ export interface View<R extends Row = Row> {
   leadEdit?: EditRequest;
   /** a short line under it, with its own Edit: what the holding is valued at (Gold (UAE)'s price) */
   valuation?: { line: ReactNode; edit?: EditRequest };
-  /** rows can be narrowed to one holder: whose a row is, and what a narrowed list adds up to */
-  holders?: { of: (r: R) => string; total: (rows: R[]) => ReactNode };
+  /**
+   * rows can be narrowed to one holder: whose a row is, and what a narrowed list adds up to.
+   * `label` names what the chips pick (Holder by default); `chip` shows each one's own total on it.
+   */
+  holders?: { of: (r: R) => string; total: (rows: R[]) => ReactNode; label?: string; chip?: (rows: R[]) => ReactNode };
+  /** false: no row count in the header */
+  count?: false;
   /** rows can be put in a chosen order, kept in the sheet */
   reorder?: ReorderableId;
 }
@@ -336,9 +341,12 @@ export function buildViews(model: Model): View[] {
     const when = (r: Row) => (isNum(r.date) ? fmtDate(r.date) : text(r.date));
     // Some items are named after their photo file; show the name without the extension
     const item = (r: Row) => text(r.item).replace(/\.(jpe?g|png|heic|webp)$/i, '');
+    const grams = (rows: Row[]) => `${num(sum(rows, 'grams'))} g`;
     views.push(view<Row>({
-      id: `jewels:${i}`, group: JEWELLERY_GROUP, name: s.title,
-      recs: s.rows as unknown as Row[], total: `${num(s.grams)} g`,
+      id: `jewels:${i}`, group: JEWELLERY_GROUP, name: s.title, add: { kind: 'add', id: `jewels:${i}` },
+      recs: s.rows as unknown as Row[], total: `${num(s.grams)} g`, count: false,
+      // Where the pieces are kept: a chip per place with its grams, to narrow the list to it
+      holders: { of: (r) => String(r.location ?? '').trim(), total: grams, label: 'Kept at', chip: grams },
       columns: [
         { head: 'Bought', render: when },
         { head: 'Item', name: true, render: item },

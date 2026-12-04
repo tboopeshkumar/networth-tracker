@@ -80,7 +80,7 @@ export function Holdings({ model, canEdit, onEdit, open, onToggle, flash, sectio
                     )}
                     <span className="ml-auto flex flex-none items-center gap-2.5">
                       {/* On phones a dated header needs the room more than the count does */}
-                      <span className={cx('rounded-full bg-sunk px-2 text-[11px] leading-[18px] text-ink-3 tabular-nums', v.note && 'hidden sm:inline')}>{v.recs.length}</span>
+                      {v.count !== false && <span className={cx('rounded-full bg-sunk px-2 text-[11px] leading-[18px] text-ink-3 tabular-nums', v.note && 'hidden sm:inline')}>{v.recs.length}</span>}
                       <span className="whitespace-nowrap font-semibold tabular-nums">{v.total}</span>
                     </span>
                   </summary>
@@ -274,7 +274,8 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
         </div>
       )}
       {names.length > 1 && v.holders && (
-        <div className="mb-1 flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label="Filter by holder">
+        <div className="mb-1 flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label={`Filter by ${(v.holders.label ?? 'holder').toLowerCase()}`}>
+          {v.holders.label && <span className="text-xs text-ink-3">{v.holders.label}</span>}
           {[null, ...names].map((h) => (
             <button
               key={h ?? ''} type="button" aria-pressed={picked === h} onClick={() => setWho(h)}
@@ -282,6 +283,7 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
                 picked === h ? 'border-accent bg-accent font-semibold text-white' : 'border-line bg-surface text-ink-2 hover:bg-sunk')}
             >
               {h ?? 'All'}
+              {h !== null && v.holders!.chip && <span className={cx('ml-1 tabular-nums', picked === h ? 'opacity-90' : 'text-ink-3')}>{v.holders!.chip(rowsFor(v, h))}</span>}
             </button>
           ))}
           {picked && (

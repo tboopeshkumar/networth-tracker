@@ -20,7 +20,7 @@ import { readBrokerFeed } from '../src/lib/brokerFeed';
 import { buildModel, parseRef, totalDrift, TABS, type Row } from '../src/lib/model';
 import { makeLinker } from '../src/lib/links';
 import { withNpsSchemes, withoutBankClosed, withoutFundUnits, withoutNpsSchemes, withUnitsOnFunds } from './layouts';
-import { buildViews } from '../src/components/dashboard/holdingViews';
+import { buildViews, holdersIn } from '../src/components/dashboard/holdingViews';
 import { amcOf } from '../src/lib/amc';
 import { parseSheetId } from '../src/lib/picker';
 import {
@@ -929,6 +929,38 @@ withFixture('silver priced from the daily spot rate: the price line and its Edit
   f.formulas[tab][row][S0.currentAed.col] = 89.24;
   const typed = buildViews((await loadAll(new DemoSheets(f))).model).find((x) => x.id === 'silverUae')!;
   assert.deepEqual(typed.valuation?.edit, { kind: 'cell', path: 'summaries.silverUae.sellPrice' });
+});
+
+withFixture('a piece of jewellery is added at the end of its list, above the total, and nothing else moves', async () => {
+  const demo = new DemoSheets(fixture());
+  const { model, data } = await loadAll(demo);
+  const J = model.jewellery;
+  if (!J) return;
+  const i = J.sections.findIndex((x) => x.held && x.rows.length && x.table.totalRow !== null && x.table.cols.amount !== undefined);
+  if (i < 0) return;
+  const before = J.sections.map((x) => x.rows.length);
+  const S = J.sections[i];
+  const edit = editorFor(model, data, { kind: 'add', id: `jewels:${i}` });
+  assert.deepEqual(edit.fields.slice(0, 3).map((f) => f.name), ['item', 'grams', 'date']);
+  assert.throws(() => edit.build({ grams: '1' }), /Item is required/);
+  const { plan } = edit.build({ item: 'Example ring', grams: '4.25', date: '2026-12-04', currency: 'AED', amount: '1700', making: '50', vat: '87.5', location: 'Example place' });
+  const total = plan.changes.find((c) => c.where === 'Total');
+  assert.equal(total?.after, '1,837.5', 'Total adds up Amount, Making and VAT when left empty');
+  const above = data.formulas['Jewels'][S.table.lastRow] ?? [];
+  assert.equal(plan.changes.some((c) => c.where === 'Formula columns'), above.some((v) => typeof v === 'string' && v.startsWith('=')), 'formulas are mentioned only when copied');
+  await execute(demo, plan);
+
+  const after = (await loadAll(demo)).model.jewellery!;
+  assert.deepEqual(after.sections.map((x) => x.rows.length), before.map((n, j) => (j === i ? n + 1 : n)), 'only that list grew');
+  const added = after.sections[i].rows.at(-1)!;
+  assert.deepEqual([added.item, added.grams, added.location, added._row], ['Example ring', 4.25, 'Example place', S.table.lastRow + 1]);
+  assert.equal(after.sections[i].table.totalRow, S.table.totalRow! + 1, 'the total row moved down below it');
+
+  // The list's view: + to add, no count in the header, a chip per place it's kept
+  const v = buildViews((await loadAll(demo)).model).find((x) => x.id === `jewels:${i}`)!;
+  assert.deepEqual(v.add, { kind: 'add', id: `jewels:${i}` });
+  assert.equal(v.count, false);
+  assert.ok(holdersIn(v).includes('Example place'));
 });
 
 withFixture('metal purchase turns the typed summary into a growing SUM', async () => {
