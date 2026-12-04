@@ -378,6 +378,8 @@ export function buildViews(model: Model): View[] {
       return !r.currency || /inr/i.test(String(r.currency)) ? inr(r.total) : `${String(r.currency)} ${num(r.total, 0)}`;
     };
     const when = (r: Row) => (isNum(r.date) ? fmtDate(r.date) : text(r.date));
+    // A sovereign is 8 g
+    const sov = (r: Row) => (isNum(r.grams) ? num(r.grams / 8, 2) : '—');
     // Some items are named after their photo file; show the name without the extension
     const item = (r: Row) => text(r.item).replace(/\.(jpe?g|png|heic|webp)$/i, '');
     views.push(view<Row>({
@@ -387,13 +389,16 @@ export function buildViews(model: Model): View[] {
         { head: 'Bought', render: when },
         { head: 'Item', name: true, render: item },
         { head: 'Grams', num: true, render: (r) => num(r.grams, 3), className: () => 'strong' },
+        { head: 'Sovereigns', num: true, render: sov },
         { head: 'Paid', num: true, render: paid },
         { head: 'Shop', render: (r) => text(r.shop) },
         { head: 'Kept at', render: (r) => text(r.location) },
       ],
       card: (r) => ({
-        title: item(r), value: `${num(r.grams, 3)} g`, sub: join(when(r), r.shop),
-        right: { text: paid(r) }, foot: r.location ? `Kept at ${String(r.location)}` : undefined,
+        // Where it's kept follows the name, in the small type of the line below
+        title: r.location ? <>{item(r)}<span className="text-xs font-normal text-ink-2"> · {String(r.location)}</span></> : item(r),
+        value: <>{num(r.grams, 3)} g{isNum(r.grams) && <span className="ml-1.5 text-xs font-normal text-ink-2">{sov(r)} sov.</span>}</>,
+        sub: join(when(r), r.shop), right: { text: paid(r) },
       }),
     }));
   });

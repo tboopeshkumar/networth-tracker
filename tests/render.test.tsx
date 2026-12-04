@@ -120,6 +120,13 @@ test('jewellery by location is one table across all the lists: pieces, grams and
   );
   assert.equal(html.split('>By location<').length - 1, 1);
   assert.ok(!html.includes('role="tablist"'));
+
+  // Each piece: where it's kept beside its name, and its weight in sovereigns too
+  const piece = lists.flatMap((v) => v.recs).find((r) => r.location && typeof r.grams === 'number')!;
+  const card = renderToStaticMarkup(<>{lists[0].card(piece).title}{lists[0].card(piece).value}</>);
+  assert.ok(card.includes(` · ${String(piece.location)}`), 'the place follows the name');
+  assert.ok(card.includes(`${num(Number(piece.grams) / 8, 2)} sov.`));
+  assert.ok(!html.includes('Kept at '), 'no separate "Kept at" line');
 });
 
 test('messages can be dismissed, and a problem is announced as an alert', () => {
