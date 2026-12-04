@@ -38,7 +38,7 @@ export interface Field {
   formatDate?: boolean;
 }
 
-export type EditableRow = 'mf' | 'equity' | 'sgb' | 'fd' | 'bankInr' | 'bankAed' | 'nps' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards';
+export type EditableRow = 'mf' | 'equity' | 'sgb' | 'fd' | 'bankInr' | 'bankAed' | 'nps' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards' | 'givenOut';
 export type AddableId = 'mf' | 'fd' | 'goldUae' | 'silverUae' | 'trend' | 'bankInr' | 'bankAed' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards' | 'givenOut';
 export type CellPath =
   | 'cells.fxAedInr' | 'cells.fxUsdAed' | 'cells.npsInvested' | 'cells.npsGain'
@@ -58,7 +58,7 @@ export type EditRequest =
 export type ReorderableId = 'bankInr' | 'bankAed' | 'mf' | 'equity';
 
 /** Rows the app offers to delete: plain lists with nothing hanging off them. */
-export type RemovableRow = 'bankInr' | 'bankAed' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards';
+export type RemovableRow = 'bankInr' | 'bankAed' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards' | 'givenOut';
 
 export type Values = Record<string, string>;
 
@@ -192,6 +192,17 @@ function rowEditor(model: Model, data: SheetData, id: EditableRow, rec: Row | un
         ...closedField(tbl, rec, 'card'),
       ];
       break;
+    case 'givenOut': {
+      const rows = model.rows.givenOut;
+      name = String(rec.person);
+      fields = [
+        text('person', 'Person', rec.person, { required: true, list: uniq(rows.map((r) => r.person)) }),
+        date('date', 'Given on', rec.date),
+        money('amount', 'Amount (₹)', rec.amount),
+        text('status', 'Status', rec.status, { list: uniq(rows.map((r) => r.status)) }),
+      ].filter((f) => tbl.cols[f.name] !== undefined);
+      break;
+    }
     case 'realEstate':
       name = String(rec.property);
       fields = [
@@ -679,6 +690,20 @@ function removeEditor(model: Model, id: RemovableRow | LedgerId, rec: Row | unde
       hint: `Removes this card's row from ${tbl.spec.tab}. Card limits aren't part of your net worth, so nothing else changes.`,
       fields: [],
       build: () => ({ plan: planRemove(model, id, rec, title), warn: [] }),
+    };
+  }
+  if (id === 'givenOut') {
+    const title = `Delete ${String(rec.person)}`;
+    const amount = rec.amount;
+    return {
+      title,
+      danger: true,
+      hint: `Removes this entry's row from ${tbl.spec.tab}. The rows below it move up, and its total adjusts by itself.`,
+      fields: [],
+      build: () => ({
+        plan: planRemove(model, id, rec, title),
+        warn: isNum(amount) && amount !== 0 ? [`${inr(amount)} drops out of the receivables total, and so out of your net worth.`] : [],
+      }),
     };
   }
   const due = id === 'duesInr' || id === 'duesAed';

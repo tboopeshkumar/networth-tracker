@@ -811,6 +811,45 @@ withFixture('a receivable goes in above the total, and the blocks below keep the
   }));
 });
 
+withFixture('a receivable can be edited and deleted; the blocks below keep their totals', async () => {
+  const demo = new DemoSheets(fixture());
+  let { model, data } = await loadAll(demo);
+  const tbl = model.tables.givenOut;
+  if (!tbl || model.rows.givenOut.length < 2) return;
+  const tab = tbl.spec.tab;
+  const n = model.rows.givenOut.length;
+
+  // Edit: a typed amount on the first entry
+  const first = model.rows.givenOut[0];
+  const edit = editorFor(model, data, { kind: 'row', id: 'givenOut', key: first._key });
+  assert.ok(edit.title.includes(String(first.person)));
+  await execute(demo, edit.build({ person: String(first.person), amount: '12345', status: 'Settled' }).plan);
+  ({ model, data } = await loadAll(demo));
+  assert.equal(model.rows.givenOut[0].amount, 12345);
+  assert.equal(model.rows.givenOut[0].status, 'Settled');
+
+  // Delete it: one row fewer, the total row moves up, INDIRECT ranges below start where they did
+  const before = structuredClone(demo.f);
+  const gone = model.rows.givenOut[0];
+  const del = editorFor(model, data, { kind: 'remove', id: 'givenOut', key: gone._key });
+  assert.ok(del.danger);
+  const { plan, warn } = del.build({});
+  assert.ok(warn.some((w) => /net worth/.test(w)));
+  await execute(demo, plan);
+  const reread = (await loadAll(demo)).model;
+  assert.equal(reread.rows.givenOut.length, n - 1);
+  assert.ok(!reread.rows.givenOut.some((r) => r._key === gone._key));
+  if (tbl.totalRow !== null) assert.equal(reread.tables.givenOut!.totalRow, tbl.totalRow - 1);
+  const at = (formula: Cell) => Number(/INDIRECT\(\s*"\$?[A-Z]+\$?(\d+)/i.exec(String(formula))?.[1] ?? NaN) - 1;
+  before.formulas[tab].forEach((row, r) => row?.forEach((f, c) => {
+    if (r <= gone._row || !/INDIRECT\(\s*"[^"!]*\d/i.test(String(f))) return;
+    const was = at(f);
+    if (was <= gone._row) return; // starts at or above the deleted row: unchanged, as Sheets would leave it
+    const now = at(demo.f.formulas[tab][r - 1][c]);
+    assert.deepEqual(demo.f.values[tab][now], before.values[tab][was], `row ${r + 1}, col ${c + 1}: its range starts where it did`);
+  }));
+});
+
 withFixture('a due added after a delete fills the gap and is still inside the total', async () => {
   const demo = new DemoSheets(fixture());
   let { model, data } = await loadAll(demo);

@@ -347,6 +347,7 @@ export function buildViews(model: Model): View[] {
         { head: 'Amount', num: true, render: (r) => inr(r.amount), className: () => 'strong' },
         { head: 'Status', render: (r) => text(r.status) },
       ],
+      edit: editRow('givenOut'), remove: (r) => ({ kind: 'remove', id: 'givenOut', key: r._key }),
       card: (r) => ({ title: text(r.person), value: inr(r.amount), sub: `Given ${fmtDate(r.date)}`, right: { text: String(r.status ?? '') } }),
     }));
   }
