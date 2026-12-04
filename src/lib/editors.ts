@@ -39,7 +39,7 @@ export interface Field {
 }
 
 export type EditableRow = 'mf' | 'equity' | 'sgb' | 'fd' | 'bankInr' | 'bankAed' | 'nps' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards';
-export type AddableId = 'mf' | 'fd' | 'goldUae' | 'silverUae' | 'trend' | 'bankInr' | 'bankAed' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards';
+export type AddableId = 'mf' | 'fd' | 'goldUae' | 'silverUae' | 'trend' | 'bankInr' | 'bankAed' | 'duesInr' | 'duesAed' | 'realEstate' | 'cards' | 'givenOut';
 export type CellPath =
   | 'cells.fxAedInr' | 'cells.fxUsdAed' | 'cells.npsInvested' | 'cells.npsGain'
   | 'summaries.goldUae.currentAed' | 'summaries.goldUae.sellPrice' | 'summaries.silverUae.sellPrice';
@@ -561,6 +561,29 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
         build(vals) {
           const { cells, shown } = collect(fields, vals);
           return { plan: planInsert(model, id, cells, shown, title, totalCovering(model, data, id, 'amount')), warn: [] };
+        },
+      };
+    }
+    case 'givenOut': {
+      const tbl = model.tables.givenOut;
+      if (!tbl) throw new Error('That table is no longer in the sheet. Refresh and try again.');
+      const rows = model.rows.givenOut;
+      const fields = [
+        text('person', 'Person', '', { required: true, list: uniq(rows.map((r) => r.person)) }),
+        date('date', 'Given on', today),
+        money('amount', 'Amount (₹)', '', { required: true }),
+        text('status', 'Status', '', { list: uniq(rows.map((r) => r.status)) }),
+      ].filter((f) => tbl.cols[f.name] !== undefined);
+      const title = 'Add receivable';
+      return {
+        title, fields,
+        hint: tbl.totalRow === null ? 'Added at the end of the list.' : 'Added at the end of the list, above its total.',
+        build(vals) {
+          const { cells, shown } = collect(fields, vals);
+          const plan = planInsert(model, 'givenOut', cells, shown, title, totalCovering(model, data, 'givenOut', 'amount'));
+          const above = data.formulas[tbl.spec.tab]?.[tbl.lastRow] ?? [];
+          if (!above.some(isFormula)) plan.changes = plan.changes.filter((c) => c.where !== 'Formula columns');
+          return { plan, warn: [] };
         },
       };
     }

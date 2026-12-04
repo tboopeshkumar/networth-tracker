@@ -340,7 +340,7 @@ export function buildViews(model: Model): View[] {
 
   if (R.givenOut.length) {
     views.push(view<RowOf<'givenOut'>>({
-      id: 'givenOut', group: 'Money lent', name: 'Receivables', recs: R.givenOut, inr: sum(R.givenOut, 'amount'), total: <Amount value={sum(R.givenOut, 'amount')} />,
+      id: 'givenOut', group: 'Money lent', name: 'Receivables', add: { kind: 'add', id: 'givenOut' }, recs: R.givenOut, inr: sum(R.givenOut, 'amount'), total: <Amount value={sum(R.givenOut, 'amount')} />,
       columns: [
         { head: 'Person', name: true, render: (r) => text(r.person) },
         { head: 'Given on', render: (r) => fmtDate(r.date) },

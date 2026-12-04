@@ -193,6 +193,33 @@ const cellReq = (sheetId: number, rowIndex: number, columnIndex: number, v: Cell
   },
 });
 
+/**
+ * Row numbers quoted inside INDIRECT, as in =SUM(INDIRECT("B19:B"&ROW()-1)), are
+ * text: Sheets moves plain references when rows go in or out above them, but not
+ * these. This rewrites them the way Sheets would move a plain reference.
+ * `moves(row, col)` says whether the cell at that (0-based) spot shifts by `by`
+ * rows; each rewritten formula is returned at the spot it ends up in.
+ */
+export function followQuotedRows(
+  formulas: Cell[][], moves: (row: number, col: number) => boolean, by: 1 | -1, skipRow?: number,
+): { row: number; col: number; formula: string }[] {
+  const colIndex = (letters: string) => [...letters.toUpperCase()].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  const out: { row: number; col: number; formula: string }[] = [];
+  formulas.forEach((cells, r) => {
+    if (r === skipRow) return;
+    cells?.forEach((f, c) => {
+      if (typeof f !== 'string' || !/INDIRECT\s*\(\s*"/i.test(f)) return;
+      const next = f.replace(/(INDIRECT\s*\(\s*")([^"]*)"/gi, (whole, head: string, lit: string) => {
+        if (lit.includes('!')) return whole; // another tab's rows: they haven't moved
+        return `${head}${lit.replace(/(\$?)([A-Z]{1,3})(\$?)(\d+)/gi, (ref, d1: string, col: string, d2: string, n: string) =>
+          (moves(Number(n) - 1, colIndex(col)) ? `${d1}${col}${d2}${Number(n) + by}` : ref))}"`;
+      });
+      if (next !== f) out.push({ row: moves(r, c) ? r + by : r, col: c, formula: next });
+    });
+  });
+  return out;
+}
+
 export async function execute(backend: SheetsBackend, plan: Plan): Promise<{ requests: BatchRequest[] }> {
   const { meta, data, model } = await loadAll(backend);
   const sheetId = (tab: string) => {
@@ -278,6 +305,9 @@ export async function execute(backend: SheetsBackend, plan: Plan): Promise<{ req
     } else {
       requests.push({ deleteDimension: { range: { sheetId: sid, dimension: 'ROWS', startIndex: removeAt.row, endIndex: removeAt.row + 1 } } });
     }
+    const { row, lastRow, minCol, maxCol, sideBySide } = removeAt;
+    const moves = (r: number, c: number) => r > row && (!sideBySide || (r <= lastRow && c >= minCol && c <= maxCol));
+    for (const f of followQuotedRows(data.formulas[removeAt.tab] ?? [], moves, -1, row)) requests.push(cellReq(sid, f.row, f.col, V.formula(f.formula)));
     await backend.batchUpdate(requests);
     return { requests };
   }
@@ -323,6 +353,11 @@ export async function execute(backend: SheetsBackend, plan: Plan): Promise<{ req
       else if (typeof prev === 'string' && prev.startsWith('=')) continue; // keep the copied formula
       else if (prev !== '' && prev !== undefined) v = V.clear(); // don't inherit the old row's inputs
       if (v) requests.push(cellReq(sid, insertAt, c, v));
+    }
+    if (shifted) {
+      const { from: lo, to: hi } = shifted;
+      const moves = (r: number, c: number) => r >= insertAt && (!scoped || (c >= lo && c < hi));
+      for (const f of followQuotedRows(data.formulas[tab] ?? [], moves, 1)) requests.push(cellReq(sid, f.row, f.col, V.formula(f.formula)));
     }
   }
 

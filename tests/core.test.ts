@@ -24,7 +24,7 @@ import { buildViews, jewelleryByLocation } from '../src/components/dashboard/hol
 import { amcOf } from '../src/lib/amc';
 import { parseSheetId } from '../src/lib/picker';
 import {
-  ConflictError, V, execute, loadAll, planCellEdit, planInsert, planMetalPurchase, planRowEdit,
+  ConflictError, V, execute, followQuotedRows, loadAll, planCellEdit, planInsert, planMetalPurchase, planRowEdit,
 } from '../src/lib/writer';
 
 const FIX = new URL('../demo/fixture.json', import.meta.url);
@@ -764,6 +764,51 @@ withFixture('adding a due widens its SUM total and leaves the table beside it al
       if (c < tbl.minCol || c > tbl.maxCol) assert.equal(after[r]?.[c] ?? '', before[r][c] ?? '', `beside it: row ${r + 1}, col ${c + 1}`);
     }
   }
+});
+
+test('row numbers quoted in INDIRECT follow inserted and deleted rows, as plain references do', () => {
+  const F: Cell[][] = [
+    ['=SUM(INDIRECT("A1:A"&ROW()-1))'], // its range starts above the insert
+    [],
+    ['=SUM(INDIRECT("B19:B"&ROW()-1))', '=INDIRECT("\'Other\'!B19")', '=SUM(B19:B20)', 'B19'],
+  ];
+  // A row goes in at index 1: index 2 moves to 3, and so do rows 19 and on
+  assert.deepEqual(followQuotedRows(F, (r) => r >= 1, 1), [{ row: 3, col: 0, formula: '=SUM(INDIRECT("B20:B"&ROW()-1))' }],
+    'another tab\'s rows, plain references (Sheets moves those) and text are left alone');
+  // Out at index 1: index 2 moves up, and so does the quoted row
+  assert.deepEqual(followQuotedRows(F, (r) => r > 1, -1, 1), [{ row: 1, col: 0, formula: '=SUM(INDIRECT("B18:B"&ROW()-1))' }]);
+  // Side by side, only the table's columns move
+  assert.deepEqual(followQuotedRows(F, (r, c) => r >= 1 && c >= 3, 1), []);
+});
+
+withFixture('a receivable goes in above the total, and the blocks below keep their totals', async () => {
+  const demo = new DemoSheets(fixture());
+  const { model, data } = await loadAll(demo);
+  const tbl = model.tables.givenOut;
+  if (!tbl) return;
+  const tab = tbl.spec.tab;
+  const before = structuredClone(demo.f);
+  const n = model.rows.givenOut.length;
+
+  const edit = editorFor(model, data, { kind: 'add', id: 'givenOut' });
+  assert.deepEqual(edit.fields.map((f) => f.name), ['person', 'date', 'amount', 'status'].filter((f) => tbl.cols[f] !== undefined));
+  await execute(demo, edit.build({ person: 'New person', date: '2026-12-01', amount: '1000', status: 'Pending' }).plan);
+
+  const reread = (await loadAll(demo)).model;
+  assert.equal(reread.rows.givenOut.length, n + 1);
+  assert.equal(reread.rows.givenOut.at(-1)!.person, 'New person');
+  assert.equal(reread.rows.givenOut.at(-1)!.amount, 1000);
+  if (tbl.totalRow !== null) assert.equal(reread.tables.givenOut!.totalRow, tbl.totalRow + 1, 'the total row moved down, below it');
+
+  // Every INDIRECT range below the new row still starts at the same content
+  const at = (formula: Cell) => Number(/INDIRECT\(\s*"\$?[A-Z]+\$?(\d+)/i.exec(String(formula))?.[1] ?? NaN) - 1;
+  before.formulas[tab].forEach((row, r) => row?.forEach((f, c) => {
+    if (!/INDIRECT\(\s*"[^"!]*\d/i.test(String(f))) return;
+    const r2 = r > tbl.lastRow ? r + 1 : r;
+    const was = at(f);
+    const now = at(demo.f.formulas[tab][r2][c]);
+    assert.deepEqual(demo.f.values[tab][now], before.values[tab][was], `row ${r + 1}, col ${c + 1}: its range starts where it did`);
+  }));
 });
 
 withFixture('a due added after a delete fills the gap and is still inside the total', async () => {
