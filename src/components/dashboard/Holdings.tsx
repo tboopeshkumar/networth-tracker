@@ -5,7 +5,7 @@ import type { ViewId } from '../../lib/links';
 import type { Ledger, Model, Row } from '../../lib/model';
 import { Amount, BTN, BTN_GHOST, BTN_PRIMARY, Card, DeleteButton, EditButton, GROUP_SLOT, PANEL, Pill, cx, slotColor, tint, type OnEdit } from '../ui';
 import { GoldValuation } from './GoldValuation';
-import { GROUP_ORDER, JEWELLERY_GROUP, buildViews, groupInr, groupNote, holdersIn, rowsFor, type View } from './holdingViews';
+import { GROUP_ORDER, JEWELLERY_GROUP, buildViews, groupInr, groupNote, holdersIn, jewelleryByLocation, rowsFor, type Breakdown, type View } from './holdingViews';
 
 interface Props {
   model: Model;
@@ -92,6 +92,7 @@ export function Holdings({ model, canEdit, onEdit, open, onToggle, flash, sectio
                   )}
                 </details>
               ))}
+              {label === JEWELLERY_GROUP && <ByLocation views={vs} />}
             </div>
           </div>
         ))}
@@ -236,8 +237,6 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
 
   // Narrowing to one holder, where the section records one and has more than one
   const [who, setWho] = useState<string | null>(null);
-  // Sections with a breakdown: its rows, or them grouped
-  const [tab, setTab] = useState<'rows' | 'groups'>('rows');
   const names = useMemo(() => holdersIn(v), [v]);
   // A holder whose last row was just deleted is no longer a choice
   const picked = who !== null && names.includes(who) ? who : null;
@@ -257,20 +256,6 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
     return <Arrange view={v} order={order} setOrder={setOrder} onReview={() => onEdit({ kind: 'reorder', id: v.reorder!, keys: order })} />;
   }
 
-  const tabs = v.breakdown && (
-    <div className="mb-2 mt-0.5 inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs" role="tablist" aria-label={v.name}>
-      {([['rows', 'Pieces'], ['groups', v.breakdown.tab]] as const).map(([k, label]) => (
-        <button
-          key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-          className={cx('cursor-pointer rounded-md px-3 py-1 transition-colors', tab === k ? 'bg-accent font-semibold text-white' : 'text-ink-2 hover:bg-sunk')}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-  if (v.breakdown && tab === 'groups') return <>{tabs}<Breakdown view={v} /></>;
-
   const actions = (r: Row) => (
     <span className="inline-flex items-center">
       {edit && <EditButton request={edit(r)} onEdit={onEdit} />}
@@ -279,7 +264,6 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
   );
   return (
     <>
-      {tabs}
       {v.ledger && <LedgerSummary ledger={v.ledger} canEdit={canEdit} onEdit={onEdit} />}
       {v.lead && v.leadEdit && canEdit
         ? <div className="flex items-start gap-1"><div className="min-w-0 flex-1">{v.lead}</div><span className="pt-1"><EditButton request={v.leadEdit} onEdit={onEdit} /></span></div>
@@ -372,18 +356,44 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
   );
 }
 
+/** The jewellery group's last row: all its lists' pieces by where they're kept, opened when wanted. */
+function ByLocation({ views }: { views: View[] }) {
+  const places = useMemo(() => jewelleryByLocation(views), [views]);
+  const [open, setOpen] = useState(false);
+  if (!places) return null;
+  const count = new Set(places.recs.map((r) => places.breakdown.of(r) || 'Not recorded')).size;
+  return (
+    <details
+      className="group bg-surface [&:not(:first-child)]:border-t [&:not(:first-child)]:border-t-line"
+      style={{ ['--stripe' as string]: slotColor(GROUP_SLOT[JEWELLERY_GROUP] ?? 5) }}
+      open={open} onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="relative flex cursor-pointer select-none items-center gap-2.5 px-4 py-3 transition-colors before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[var(--stripe)] hover:bg-sunk group-open:border-b group-open:border-grid sm:px-5">
+        <IconChevronRight size={16} stroke={2} className="flex-none text-ink-3 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
+        <span className="min-w-0 truncate font-medium">By location</span>
+        <span className="flex-none text-xs text-ink-3">all lists</span>
+        <span className="ml-auto whitespace-nowrap text-ink-3 tabular-nums">{count} places</span>
+      </summary>
+      {open && (
+        <div className="bg-sunk/40 px-4 pb-2.5 pt-2 sm:px-5">
+          <BreakdownTable recs={places.recs} breakdown={places.breakdown} />
+        </div>
+      )}
+    </details>
+  );
+}
+
 /**
- * A section's rows grouped (jewellery by where it's kept): one line per group with its
- * figures, largest first, and a line for all of them. A group opens to list its rows.
+ * Rows grouped (jewellery by where it's kept): one line per group with its figures,
+ * largest first, and a line for all of them. A group opens to list its rows.
  */
-function Breakdown({ view: v }: { view: View }) {
-  const b = v.breakdown!;
+function BreakdownTable({ recs, breakdown: b }: { recs: Row[]; breakdown: Breakdown }) {
   const [opened, setOpened] = useState<string | null>(null);
   const groups = useMemo(() => {
     const by = new Map<string, Row[]>();
-    for (const r of v.recs) { const k = b.of(r) || 'Not recorded'; by.set(k, [...(by.get(k) ?? []), r]); }
+    for (const r of recs) { const k = b.of(r) || 'Not recorded'; by.set(k, [...(by.get(k) ?? []), r]); }
     return [...by].sort((x, y) => b.size(y[1]) - b.size(x[1]) || x[0].localeCompare(y[0]));
-  }, [v.recs, b]);
+  }, [recs, b]);
   const cols = b.figures.length + 1;
   return (
     // Phones: short headings and closer columns, so every figure fits without scrolling sideways
@@ -427,7 +437,7 @@ function Breakdown({ view: v }: { view: View }) {
           })}
           <tr className="font-semibold">
             <td>All</td>
-            {b.figures.map((f) => <td key={f.head} className="num strong">{f.value(v.recs)}</td>)}
+            {b.figures.map((f) => <td key={f.head} className="num strong">{f.value(recs)}</td>)}
           </tr>
         </tbody>
       </table>

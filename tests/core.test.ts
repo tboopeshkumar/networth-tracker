@@ -20,7 +20,7 @@ import { readBrokerFeed } from '../src/lib/brokerFeed';
 import { buildModel, parseRef, totalDrift, TABS, type Row } from '../src/lib/model';
 import { makeLinker } from '../src/lib/links';
 import { withNpsSchemes, withoutBankClosed, withoutFundUnits, withoutNpsSchemes, withUnitsOnFunds } from './layouts';
-import { buildViews } from '../src/components/dashboard/holdingViews';
+import { buildViews, jewelleryByLocation } from '../src/components/dashboard/holdingViews';
 import { amcOf } from '../src/lib/amc';
 import { parseSheetId } from '../src/lib/picker';
 import {
@@ -960,7 +960,7 @@ withFixture('a piece of jewellery is added at the end of its list, above the tot
   const v = buildViews((await loadAll(demo)).model).find((x) => x.id === `jewels:${i}`)!;
   assert.deepEqual(v.add, { kind: 'add', id: `jewels:${i}` });
   assert.equal(v.count, false);
-  assert.ok(v.recs.some((r) => v.breakdown?.of(r) === 'Example place'), 'its place is one of the By location groups');
+  assert.ok(jewelleryByLocation(buildViews((await loadAll(demo)).model))!.recs.some((r) => r.location === 'Example place'), 'its place is among By location\'s');
 });
 
 withFixture('metal purchase turns the typed summary into a growing SUM', async () => {

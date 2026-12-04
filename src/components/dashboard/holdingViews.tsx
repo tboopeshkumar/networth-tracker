@@ -61,20 +61,6 @@ export interface View<R extends Row = Row> {
   valuation?: { line: ReactNode; edit?: EditRequest };
   /** rows can be narrowed to one holder: whose a row is, and what a narrowed list adds up to */
   holders?: { of: (r: R) => string; total: (rows: R[]) => ReactNode };
-  /**
-   * A second tab beside the rows, with them grouped (jewellery by where it's kept): what
-   * groups a row, the figures for each group and for all, and how each row reads inside its group.
-   */
-  breakdown?: {
-    tab: string;
-    label: string;
-    of: (r: R) => string;
-    /** `short`: the heading on phones */
-    figures: { head: string; short?: string; value: (rows: R[]) => ReactNode }[];
-    /** the larger first */
-    size: (rows: R[]) => number;
-    item: (r: R) => { name: ReactNode; value: ReactNode };
-  };
   /** false: no row count in the header */
   count?: false;
   /** rows can be put in a chosen order, kept in the sheet */
@@ -103,6 +89,48 @@ export function holdersIn(v: View): string[] {
 /** A section's rows for one holder; all of them for null, or for a name it no longer has. */
 export function rowsFor(v: View, who: string | null): Row[] {
   return who !== null && v.holders && holdersIn(v).includes(who) ? v.recs.filter((r) => v.holders!.of(r) === who) : v.recs;
+}
+
+/**
+ * Rows grouped for a table of their own (jewellery by where it's kept): what groups
+ * a row, the figures for each group and for all, and how a row reads inside its group.
+ */
+export interface Breakdown {
+  label: string;
+  of: (r: Row) => string;
+  /** `short`: the heading on phones */
+  figures: { head: string; short?: string; value: (rows: Row[]) => ReactNode }[];
+  /** the larger first */
+  size: (rows: Row[]) => number;
+  item: (r: Row) => { name: ReactNode; value: ReactNode };
+}
+
+/**
+ * Every jewellery list's pieces by where they're kept, all lists together: pieces,
+ * grams and sovereigns (8 g) for each place. Null when no list records a location.
+ */
+export function jewelleryByLocation(views: View[]): { recs: Row[]; breakdown: Breakdown } | null {
+  const recs = views.filter((v) => v.group === JEWELLERY_GROUP).flatMap((v) =>
+    v.recs.map((r) => ({ ...r, _key: `${v.id}␟${r._key}`, _list: v.name }) as Row));
+  if (!recs.some((r) => String(r.location ?? '').trim())) return null;
+  const grams = (rows: Row[]) => rows.reduce((a, r) => a + n0(r.grams), 0);
+  return {
+    recs,
+    breakdown: {
+      label: 'Kept at',
+      of: (r) => String(r.location ?? '').trim(),
+      figures: [
+        { head: 'Pieces', short: 'Pcs', value: (rows) => rows.length },
+        { head: 'Grams', value: (rows) => `${num(grams(rows))} g` },
+        { head: 'Sovereigns', short: 'Sov.', value: (rows) => num(grams(rows) / 8, 2) },
+      ],
+      size: grams,
+      item: (r) => ({
+        name: <>{text(r.item).replace(/\.(jpe?g|png|heic|webp)$/i, '')}<span className="text-ink-3"> · {String(r._list)}</span></>,
+        value: `${num(r.grams, 3)} g`,
+      }),
+    },
+  };
 }
 
 // Erases the per-view record type so views can share one array.
@@ -352,23 +380,9 @@ export function buildViews(model: Model): View[] {
     const when = (r: Row) => (isNum(r.date) ? fmtDate(r.date) : text(r.date));
     // Some items are named after their photo file; show the name without the extension
     const item = (r: Row) => text(r.item).replace(/\.(jpe?g|png|heic|webp)$/i, '');
-    const grams = (rows: Row[]) => `${num(sum(rows, 'grams'))} g`;
     views.push(view<Row>({
       id: `jewels:${i}`, group: JEWELLERY_GROUP, name: s.title, add: { kind: 'add', id: `jewels:${i}` },
       recs: s.rows as unknown as Row[], total: `${num(s.grams)} g`, count: false,
-      // Where the pieces are kept: a tab of places, with grams and sovereigns (8 g) for each
-      ...(s.table.cols.location !== undefined ? {
-        breakdown: {
-          tab: 'By location', label: 'Kept at', of: (r: Row) => String(r.location ?? '').trim(),
-          figures: [
-            { head: 'Pieces', short: 'Pcs', value: (rows: Row[]) => rows.length },
-            { head: 'Grams', value: grams },
-            { head: 'Sovereigns', short: 'Sov.', value: (rows: Row[]) => num(sum(rows, 'grams') / 8, 2) },
-          ],
-          size: (rows: Row[]) => sum(rows, 'grams'),
-          item: (r: Row) => ({ name: item(r), value: `${num(r.grams, 3)} g` }),
-        },
-      } : {}),
       columns: [
         { head: 'Bought', render: when },
         { head: 'Item', name: true, render: item },

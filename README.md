@@ -296,7 +296,7 @@ Add a **Closed** header beside each bank table on Bank Balances, in the header r
 
 ### Jewellery
 
-A `Jewels` tab of lists, each a title over a header row with **Grams** and **Item** (and any of Date, Amount, Cur., Making, VAT, Total, Per Gram, Shop, Location), shows under Holdings → Jewellery, for reference only: it's part of no total. Each list's **+** adds a piece at its end, above its TOTAL row, asking only for the columns that list has; Total adds up Amount, Making and VAT when left empty. Where a list records a **Location**, its **By location** tab totals each place in pieces, grams and sovereigns (8 g), largest first; tap a place to list its pieces. Lists titled as exchanged or sold are kept in the sheet and not shown.
+A `Jewels` tab of lists, each a title over a header row with **Grams** and **Item** (and any of Date, Amount, Cur., Making, VAT, Total, Per Gram, Shop, Location), shows under Holdings → Jewellery, for reference only: it's part of no total. Each list's **+** adds a piece at its end, above its TOTAL row, asking only for the columns that list has; Total adds up Amount, Making and VAT when left empty. Where the lists record a **Location**, a **By location** row at the end of the group totals each place across all the lists in pieces, grams and sovereigns (8 g), largest first; tap a place to list its pieces, each with the list it is in. Lists titled as exchanged or sold are kept in the sheet and not shown.
 
 ### Credit cards
 

@@ -10,7 +10,7 @@ import { ToastCard } from '../src/components/Toast';
 import { Holdings } from '../src/components/dashboard/Holdings';
 import { Positions } from '../src/components/dashboard/Positions';
 import { RatesInputs } from '../src/components/dashboard/RatesInputs';
-import { buildViews, holdersIn, rowsFor } from '../src/components/dashboard/holdingViews';
+import { buildViews, holdersIn, jewelleryByLocation, rowsFor } from '../src/components/dashboard/holdingViews';
 import { Summary } from '../src/components/dashboard/Summary';
 import { DemoSheets, type Fixture } from '../src/lib/demoSheets';
 import { n0, num } from '../src/lib/format';
@@ -100,25 +100,26 @@ test('sections that record a holder can be narrowed to one, and only those', asy
   }
 });
 
-test('jewellery lists have a By location tab: grams and sovereigns per place, adding up to the list', async () => {
+test('jewellery by location is one table across all the lists: pieces, grams and sovereigns per place', async () => {
   if (!existsSync(FIX)) return;
   const { model } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
-  const v = buildViews(model).find((x) => x.id.startsWith('jewels:') && x.breakdown && x.recs.length > 1);
-  if (!v) return;
-  const b = v.breakdown!;
+  const views = buildViews(model);
+  const lists = views.filter((v) => v.id.startsWith('jewels:'));
+  const places = jewelleryByLocation(views);
+  if (!places) return;
+  const b = places.breakdown;
   assert.deepEqual(b.figures.map((f) => f.head), ['Pieces', 'Grams', 'Sovereigns']);
-  const places = [...new Set(v.recs.map((r) => b.of(r) || 'Not recorded'))];
-  const grams = (rows: typeof v.recs) => rows.reduce((a, r) => a + n0(r.grams), 0);
-  const parts = places.map((p) => grams(v.recs.filter((r) => (b.of(r) || 'Not recorded') === p)));
-  assert.ok(Math.abs(parts.reduce((a, x) => a + x, 0) - grams(v.recs)) < 1e-6, 'the places add up to the list');
-  assert.equal(b.figures[2].value(v.recs), num(grams(v.recs) / 8, 2), 'a sovereign is 8 g');
+  assert.equal(places.recs.length, lists.reduce((a, v) => a + v.recs.length, 0), 'every list\'s pieces, once each');
+  assert.equal(new Set(places.recs.map((r) => r._key)).size, places.recs.length, 'keys stay apart across lists');
+  const grams = places.recs.reduce((a, r) => a + n0(r.grams), 0);
+  assert.equal(b.figures[2].value(places.recs), num(grams / 8, 2), 'a sovereign is 8 g');
 
-  // Pieces first; the tab is there to pick, with no chips row
+  // One row at the end of the group, closed until asked for; no per-list tabs
   const html = renderToStaticMarkup(
-    <Holdings model={model} canEdit={false} onEdit={() => {}} open={new Set([v.id])} onToggle={() => {}} flash={null} sectionRef={() => {}} only={v.group} />,
+    <Holdings model={model} canEdit={false} onEdit={() => {}} open={new Set(lists.map((v) => v.id))} onToggle={() => {}} flash={null} sectionRef={() => {}} only={lists[0].group} />,
   );
-  assert.ok(html.includes('role="tablist"') && html.includes('By location'));
-  assert.ok(!html.includes('aria-pressed='), 'no filter chips');
+  assert.equal(html.split('>By location<').length - 1, 1);
+  assert.ok(!html.includes('role="tablist"'));
 });
 
 test('messages can be dismissed, and a problem is announced as an alert', () => {
