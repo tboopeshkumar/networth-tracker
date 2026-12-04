@@ -45,7 +45,7 @@ export type CellPath =
   | 'summaries.goldUae.currentAed' | 'summaries.goldUae.sellPrice' | 'summaries.silverUae.sellPrice';
 
 export type EditRequest =
-  | { kind: 'row'; id: EditableRow; key: string }
+  | { kind: 'row'; id: EditableRow | JewelId; key: string }
   | { kind: 'cell'; path: CellPath }
   /** a Rates Feed rate's last fetched value, by its label */
   | { kind: 'feed'; label: string }
@@ -413,6 +413,87 @@ function totalCovering(model: Model, data: SheetData, id: TableId, field: string
   };
 }
 
+/* ---------- jewellery ---------- */
+
+/** A Jewels list's form: the fields that list has columns for, filled from `rec` when editing. */
+function jewelFields(model: Model, id: JewelId, rec: Partial<Row>) {
+  const tbl = tableOf(model, id);
+  const S = model.jewellery?.sections[Number(id.slice('jewels:'.length))];
+  if (!tbl || !S) throw new Error('That list is no longer in the sheet. Refresh and try again.');
+  const all = model.jewellery!.sections.flatMap((x) => x.rows);
+  const commonest = (xs: unknown[]) => {
+    const n = new Map<string, number>();
+    for (const x of xs) if (x !== '' && x !== undefined && x !== null) n.set(String(x), (n.get(String(x)) ?? 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+  };
+  const currencies = uniq(all.map((r) => r.currency)).filter((c) => /^[A-Z]{3}$/.test(c));
+  const offered: Field[] = [
+    text('item', 'Item', rec.item ?? '', { required: true }),
+    number('grams', 'Grams', rec.grams ?? '', { required: true }),
+    date('date', 'Bought on', rec.date ?? ''),
+    // A new piece starts at the list's usual currency; an existing one as it is, blank included
+    rec._key
+      ? { name: 'currency', label: 'Currency', type: 'select', value: rec.currency ?? '', options: [['', '—'], ...uniq([...currencies, 'INR', 'AED', ...(rec.currency ? [rec.currency] : [])]).map((c): [string, string] => [c, c])] }
+      : { name: 'currency', label: 'Currency', type: 'select', value: commonest(S.rows.map((r) => r.currency)) || currencies[0] || 'INR', options: uniq([...currencies, 'INR', 'AED']).map((c) => [c, c]) },
+    number('amount', 'Amount', rec.amount ?? ''),
+    number('making', 'Making', rec.making ?? ''),
+    number('vat', 'VAT', rec.vat ?? ''),
+    number('total', 'Total', rec.total ?? '', { hint: rec._key ? 'Follows Amount, Making and VAT when you change them, if it was their sum.' : 'Leave empty to add up Amount, Making and VAT.' }),
+    number('perGram', 'Per gram', rec.perGram ?? '', { hint: 'The gold rate on the bill.' }),
+    text('shop', 'Shop', rec.shop ?? '', { list: uniq(all.map((r) => r.shop)) }),
+    text('location', 'Kept at', rec.location ?? '', { list: uniq(all.map((r) => r.location)) }),
+  ];
+  return { tbl, S, fields: offered.filter((f) => tbl.cols[f.name] !== undefined) };
+}
+
+const PARTS = ['amount', 'making', 'vat'] as const;
+
+function jewelEditor(model: Model, data: SheetData, id: JewelId, rec: Row | undefined): EditorDef {
+  if (!rec) throw new Error('That piece is no longer in the sheet. Refresh and try again.');
+  const { tbl, fields } = jewelFields(model, id, rec);
+  const name = String(rec.item ?? '').replace(/\.(jpe?g|png|heic|webp)$/i, '');
+  const title = `Edit ${name}`;
+  const formulaAt = (f: string) => data.formulas[tbl.spec.tab]?.[rec._row]?.[tbl.cols[f]];
+  return {
+    title, fields,
+    build(vals) {
+      const edits: Record<string, Edit> = {};
+      const warn: string[] = [];
+      for (const f of fields) {
+        const v = cellValue(f, vals[f.name]);
+        const was = rec[f.name];
+        if (!v) {
+          // An emptied optional field clears its cell
+          if (!f.required && was !== '' && was !== null && was !== undefined && !isFormula(formulaAt(f.name))) {
+            edits[f.name] = { value: V.clear(), display: '—', before: before(f, was), label: f.label };
+          }
+          continue;
+        }
+        if ('number' in v && isNum(was) && Math.abs(v.number - was) < 0.005) continue;
+        if ('string' in v && v.string === String(was ?? '').trim()) continue;
+        edits[f.name] = { value: v, display: display(f, v), before: before(f, was), label: f.label, ...(f.formatDate ? { date: true } : {}) };
+        const fx = formulaAt(f.name);
+        if (isFormula(fx)) warn.push(`${f.label} is currently a formula (${fx}); this replaces it with a fixed value.`);
+      }
+      // Total kept as the sum of its parts: when a part changes and Total was that sum (typed, not a formula), it follows
+      const n = (f: string) => {
+        const e = edits[f];
+        if (e) return 'number' in e.value ? e.value.number : 0;
+        return isNum(rec[f]) ? rec[f] : 0;
+      };
+      const wasSum = PARTS.reduce((a, f) => a + (isNum(rec[f]) ? rec[f] : 0), 0);
+      if (!edits.total && tbl.cols.total !== undefined && PARTS.some((f) => edits[f]) && !isFormula(formulaAt('total'))
+        && (!isNum(rec.total) || Math.abs(rec.total - wasSum) < 0.5)) {
+        const sum = PARTS.reduce((a, f) => a + n(f), 0);
+        const field = fields.find((f) => f.name === 'total')!;
+        edits.total = { value: V.number(sum), display: display(field, V.number(sum)), before: before(field, rec.total), label: 'Total' };
+      }
+      if (!Object.keys(edits).length) throw new Error('Nothing changed.');
+      return { plan: planRowEdit(model, id, rec, edits, title), warn };
+    },
+  };
+}
+
 function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | JewelId): EditorDef {
   const today = todaySerial();
   const holders = uniq([...model.rows.mf, ...model.rows.fd, ...model.rows.sgb, ...model.rows.networth].map((r) => r.holder))
@@ -456,30 +537,7 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
 
   // A piece of jewellery, in one of the Jewels tab's lists: the fields that list has columns for
   if (isJewelId(id)) {
-    const tbl = tableOf(model, id);
-    const S = model.jewellery?.sections[Number(id.slice('jewels:'.length))];
-    if (!tbl || !S) throw new Error('That list is no longer in the sheet. Refresh and try again.');
-    const all = model.jewellery!.sections.flatMap((x) => x.rows);
-    const commonest = (xs: unknown[]) => {
-      const n = new Map<string, number>();
-      for (const x of xs) if (x !== '' && x !== undefined && x !== null) n.set(String(x), (n.get(String(x)) ?? 0) + 1);
-      return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
-    };
-    const currencies = uniq(all.map((r) => r.currency)).filter((c) => /^[A-Z]{3}$/.test(c));
-    const offered: Field[] = [
-      text('item', 'Item', '', { required: true }),
-      number('grams', 'Grams', '', { required: true }),
-      date('date', 'Bought on', today),
-      { name: 'currency', label: 'Currency', type: 'select', value: commonest(S.rows.map((r) => r.currency)) || currencies[0] || 'INR', options: uniq([...currencies, 'INR', 'AED']).map((c) => [c, c]) },
-      number('amount', 'Amount', ''),
-      number('making', 'Making', ''),
-      number('vat', 'VAT', ''),
-      number('total', 'Total', '', { hint: 'Leave empty to add up Amount, Making and VAT.' }),
-      number('perGram', 'Per gram', '', { hint: 'The gold rate on the bill.' }),
-      text('shop', 'Shop', '', { list: uniq(all.map((r) => r.shop)) }),
-      text('location', 'Kept at', '', { list: uniq(all.map((r) => r.location)) }),
-    ];
-    const fields = offered.filter((f) => tbl.cols[f.name] !== undefined);
+    const { tbl, S, fields } = jewelFields(model, id, { date: today });
     const title = `Add to ${S.title}`;
     return {
       title, fields,
@@ -775,7 +833,9 @@ function linkEditor(model: Model, sheet: string): EditorDef {
 
 export function editorFor(model: Model, data: SheetData, req: EditRequest): EditorDef {
   switch (req.kind) {
-    case 'row': return rowEditor(model, data, req.id, (model.rows[req.id] as Row[]).find((r) => r._key === req.key));
+    case 'row':
+      if (isJewelId(req.id)) return jewelEditor(model, data, req.id, rowsOf(model, req.id).find((r) => r._key === req.key));
+      return rowEditor(model, data, req.id, (model.rows[req.id] as Row[]).find((r) => r._key === req.key));
     case 'cell': return cellEditor(model, req.path);
     case 'feed': return feedEditor(model, req.label);
     case 'add': return addEditor(model, data, req.id);

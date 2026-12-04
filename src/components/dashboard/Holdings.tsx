@@ -299,8 +299,8 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
       <div className="md:hidden">
         {recs.map((r: Row) => {
           const c = v.card(r);
-          // With nothing else to show beside the sub line, Edit sits there instead of on a row of its own
-          const inlineEdit = acts && !c.foot && !c.right;
+          // With no foot line to share, Edit sits at the end of the sub line instead of on a row of its own
+          const inlineEdit = acts && !c.foot;
           return (
             // Alternate cards a shade apart, the band running to the section's edges
             <div className={cx('-mx-4 flex gap-3 px-4 py-2.5 even:bg-zebra sm:-mx-5 sm:px-5', v.muted?.(r) && 'opacity-50')} key={r._key}>
@@ -312,10 +312,14 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
               </div>
               <div className="mt-0.5 flex min-h-6 items-center justify-between gap-3 text-xs text-ink-2">
                 <span className="min-w-0">{c.sub}</span>
-                {inlineEdit && <span className="-my-1 -mr-2">{actions(r)}</span>}
-                {c.right && (c.right.tone
-                  ? <Pill tone={c.right.tone as 'up' | 'down'}>{c.right.text}</Pill>
-                  : <span className="whitespace-nowrap tabular-nums">{c.right.text}</span>)}
+                {(c.right || inlineEdit) && (
+                  <span className="flex shrink-0 items-center gap-1">
+                    {c.right && (c.right.tone
+                      ? <Pill tone={c.right.tone as 'up' | 'down'}>{c.right.text}</Pill>
+                      : <span className="whitespace-nowrap tabular-nums">{c.right.text}</span>)}
+                    {inlineEdit && <span className="-my-1 -mr-2">{actions(r)}</span>}
+                  </span>
+                )}
               </div>
               {(c.foot || (acts && !inlineEdit)) && (
                 <div className="mt-1.5 flex items-center justify-between gap-3 text-xs text-ink-2">

@@ -385,6 +385,7 @@ export function buildViews(model: Model): View[] {
     const item = (r: Row) => text(r.item).replace(/\.(jpe?g|png|heic|webp)$/i, '');
     views.push(view<Row>({
       id: `jewels:${i}`, group: JEWELLERY_GROUP, name: s.title, add: { kind: 'add', id: `jewels:${i}` },
+      edit: (r) => ({ kind: 'row', id: `jewels:${i}`, key: r._key }),
       recs: s.rows as unknown as Row[], total: `${num(s.grams)} g`, count: false,
       columns: [
         { head: 'Bought', render: when },
@@ -653,7 +654,7 @@ function metalPriceEdit(model: Model, id: 'goldUae' | 'silverUae'): EditRequest 
   return id === 'goldUae' ? { kind: 'cell', path: 'summaries.goldUae.currentAed' } : undefined;
 }
 
-export const JEWELLERY_GROUP = 'Jewellery';
+export const JEWELLERY_GROUP = 'Gold (Physical)';
 export const GROUP_ORDER = ['Investments', 'Cash', 'Metals · UAE', 'Money lent', 'Credit cards', JEWELLERY_GROUP];
 
 /** A group's worth in rupees: only when every section in it has one (grams and ounces don't add up). */

@@ -12,7 +12,7 @@ import { test } from 'vitest';
 
 import { accessFor } from '../src/lib/access';
 import { DemoSheets, shiftRows, type Fixture } from '../src/lib/demoSheets';
-import { fmtDay, isNum, n0, type Cell } from '../src/lib/format';
+import { fmtDay, isNum, n0, serialToIso, type Cell } from '../src/lib/format';
 import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
 import { editorFor } from '../src/lib/editors';
 import { feedRateFor, readRatesFeed } from '../src/lib/ratesFeed';
@@ -1045,6 +1045,41 @@ withFixture('a piece of jewellery is added at the end of its list, above the tot
   assert.deepEqual(v.add, { kind: 'add', id: `jewels:${i}` });
   assert.equal(v.count, false);
   assert.ok(jewelleryByLocation(buildViews((await loadAll(demo)).model))!.recs.some((r) => r.location === 'Example place'), 'its place is among By location\'s');
+});
+
+withFixture('a piece of jewellery can be edited in place; Total follows its parts when it was their sum', async () => {
+  const demo = new DemoSheets(fixture());
+  const { model, data } = await loadAll(demo);
+  const J = model.jewellery;
+  if (!J) return;
+  const i = J.sections.findIndex((x) => x.held && x.rows.length && x.table.cols.amount !== undefined && x.table.cols.total !== undefined);
+  if (i < 0) return;
+  const S = J.sections[i];
+  const id = `jewels:${i}` as const;
+  const rec = S.rows[0];
+  const v = buildViews(model).find((x) => x.id === id)!;
+  assert.deepEqual(v.edit!(rec as never), { kind: 'row', id, key: rec._key });
+
+  const edit = editorFor(model, data, { kind: 'row', id, key: rec._key });
+  const item = edit.fields.find((f) => f.name === 'item')!;
+  assert.equal(item.value, rec.item, 'the form starts from the piece as it is');
+  // As the form fills itself in (dates as ISO): saving untouched changes nothing
+  const asForm = (f: { type: string; value?: unknown }) => (f.type === 'date' ? serialToIso(f.value) : f.value === undefined || f.value === null ? '' : String(f.value));
+  assert.throws(() => edit.build(Object.fromEntries(edit.fields.map((f) => [f.name, asForm(f)]))), /Nothing changed/);
+
+  // A typed Total that was the sum of its parts follows a changed Amount
+  const tab = S.table.spec.tab;
+  const fTotal = data.formulas[tab][rec._row][S.table.cols.total!];
+  const { plan } = edit.build({ item: String(rec.item), grams: '9.5', amount: '1000', making: '', vat: '', location: 'Example place' });
+  assert.ok(plan.changes.some((c) => c.where === 'Grams'));
+  await execute(demo, plan);
+  const after = (await loadAll(demo)).model.jewellery!.sections[i];
+  const now = after.rows.find((r) => r._row === rec._row)!;
+  assert.deepEqual([now.grams, now.amount, now.location], [9.5, 1000, 'Example place']);
+  assert.deepEqual(after.rows.map((r) => r._row), S.rows.map((r) => r._row), 'no row moved');
+  const wasSum = ['amount', 'making', 'vat'].reduce((a, f) => a + n0(rec[f as 'amount']), 0);
+  const typedSum = !(typeof fTotal === 'string' && fTotal.startsWith('=')) && (!isNum(rec.total) || Math.abs(rec.total - wasSum) < 0.5);
+  if (typedSum) assert.equal(now.total, 1000, 'Total followed its parts');
 });
 
 withFixture('metal purchase turns the typed summary into a growing SUM', async () => {
