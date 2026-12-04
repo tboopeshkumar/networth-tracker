@@ -124,8 +124,8 @@ test('jewellery by location is one table across all the lists: pieces, grams and
   // Each piece: where it's kept beside its name, and its weight in sovereigns too
   const piece = lists.flatMap((v) => v.recs).find((r) => r.location && typeof r.grams === 'number')!;
   const card = renderToStaticMarkup(<>{lists[0].card(piece).title}{lists[0].card(piece).value}</>);
-  assert.ok(card.includes(` · ${String(piece.location)}`), 'the place follows the name');
-  assert.ok(card.includes(`${num(Number(piece.grams) / 8, 2)} sov.`));
+  assert.ok(card.includes(` · ${num(Number(piece.grams) / 8, 2)} s · ${String(piece.location)}`), 'sovereigns, then the place, follow the name');
+  assert.ok(String(lists[0].card(piece).value).endsWith(' g'), 'only the grams on the right');
   assert.ok(!html.includes('Kept at '), 'no separate "Kept at" line');
 });
 

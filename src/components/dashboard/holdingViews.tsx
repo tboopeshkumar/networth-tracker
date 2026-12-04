@@ -395,9 +395,10 @@ export function buildViews(model: Model): View[] {
         { head: 'Kept at', render: (r) => text(r.location) },
       ],
       card: (r) => ({
-        // Where it's kept follows the name, in the small type of the line below
-        title: r.location ? <>{item(r)}<span className="text-xs font-normal text-ink-2"> · {String(r.location)}</span></> : item(r),
-        value: <>{num(r.grams, 3)} g{isNum(r.grams) && <span className="ml-1.5 text-xs font-normal text-ink-2">{sov(r)} sov.</span>}</>,
+        // Its sovereigns and where it's kept follow the name, in the small type of the line below;
+        // the grams alone stay on the right, so they line up down the list
+        title: <>{item(r)}<span className="text-xs font-normal text-ink-2">{[isNum(r.grams) && `${sov(r)} s`, r.location && String(r.location)].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></>,
+        value: `${num(r.grams, 3)} g`,
         sub: join(when(r), r.shop), right: { text: paid(r) },
       }),
     }));
