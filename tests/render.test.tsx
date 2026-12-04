@@ -13,6 +13,7 @@ import { RatesInputs } from '../src/components/dashboard/RatesInputs';
 import { buildViews, holdersIn, rowsFor } from '../src/components/dashboard/holdingViews';
 import { Summary } from '../src/components/dashboard/Summary';
 import { DemoSheets, type Fixture } from '../src/lib/demoSheets';
+import { n0, num } from '../src/lib/format';
 import { makeLinker } from '../src/lib/links';
 import { loadAll } from '../src/lib/writer';
 import { withNpsSchemes, withoutNpsSchemes } from './layouts';
@@ -76,10 +77,8 @@ test('sections that record a holder can be narrowed to one, and only those', asy
   if (!existsSync(FIX)) return;
   const { model } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
   const views = buildViews(model);
-  const withHolders = views.filter((v) => v.holders && !v.id.startsWith('jewels:')).map((v) => v.id).sort();
+  const withHolders = views.filter((v) => v.holders).map((v) => v.id).sort();
   assert.deepEqual(withHolders, ['bankAed', 'bankInr', 'fd', 'mf', 'sgb']);
-  // Jewellery lists narrow by where the pieces are kept instead
-  assert.ok(views.filter((v) => v.id.startsWith('jewels:')).every((v) => v.holders?.label === 'Kept at'));
 
   for (const v of views.filter((x) => x.holders)) {
     const names = holdersIn(v);
@@ -99,6 +98,27 @@ test('sections that record a holder can be narrowed to one, and only those', asy
     const chips = html.split('aria-pressed=').length - 1;
     assert.equal(chips, names.length > 1 ? names.length + 1 : 0, `${v.id}: All plus one chip per holder`);
   }
+});
+
+test('jewellery lists have a By location tab: grams and sovereigns per place, adding up to the list', async () => {
+  if (!existsSync(FIX)) return;
+  const { model } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
+  const v = buildViews(model).find((x) => x.id.startsWith('jewels:') && x.breakdown && x.recs.length > 1);
+  if (!v) return;
+  const b = v.breakdown!;
+  assert.deepEqual(b.figures.map((f) => f.head), ['Pieces', 'Grams', 'Sovereigns']);
+  const places = [...new Set(v.recs.map((r) => b.of(r) || 'Not recorded'))];
+  const grams = (rows: typeof v.recs) => rows.reduce((a, r) => a + n0(r.grams), 0);
+  const parts = places.map((p) => grams(v.recs.filter((r) => (b.of(r) || 'Not recorded') === p)));
+  assert.ok(Math.abs(parts.reduce((a, x) => a + x, 0) - grams(v.recs)) < 1e-6, 'the places add up to the list');
+  assert.equal(b.figures[2].value(v.recs), num(grams(v.recs) / 8, 2), 'a sovereign is 8 g');
+
+  // Pieces first; the tab is there to pick, with no chips row
+  const html = renderToStaticMarkup(
+    <Holdings model={model} canEdit={false} onEdit={() => {}} open={new Set([v.id])} onToggle={() => {}} flash={null} sectionRef={() => {}} only={v.group} />,
+  );
+  assert.ok(html.includes('role="tablist"') && html.includes('By location'));
+  assert.ok(!html.includes('aria-pressed='), 'no filter chips');
 });
 
 test('messages can be dismissed, and a problem is announced as an alert', () => {

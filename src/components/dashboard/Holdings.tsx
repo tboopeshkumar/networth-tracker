@@ -236,6 +236,8 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
 
   // Narrowing to one holder, where the section records one and has more than one
   const [who, setWho] = useState<string | null>(null);
+  // Sections with a breakdown: its rows, or them grouped
+  const [tab, setTab] = useState<'rows' | 'groups'>('rows');
   const names = useMemo(() => holdersIn(v), [v]);
   // A holder whose last row was just deleted is no longer a choice
   const picked = who !== null && names.includes(who) ? who : null;
@@ -255,6 +257,20 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
     return <Arrange view={v} order={order} setOrder={setOrder} onReview={() => onEdit({ kind: 'reorder', id: v.reorder!, keys: order })} />;
   }
 
+  const tabs = v.breakdown && (
+    <div className="mb-2 mt-0.5 inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs" role="tablist" aria-label={v.name}>
+      {([['rows', 'Pieces'], ['groups', v.breakdown.tab]] as const).map(([k, label]) => (
+        <button
+          key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+          className={cx('cursor-pointer rounded-md px-3 py-1 transition-colors', tab === k ? 'bg-accent font-semibold text-white' : 'text-ink-2 hover:bg-sunk')}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  if (v.breakdown && tab === 'groups') return <>{tabs}<Breakdown view={v} /></>;
+
   const actions = (r: Row) => (
     <span className="inline-flex items-center">
       {edit && <EditButton request={edit(r)} onEdit={onEdit} />}
@@ -263,6 +279,7 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
   );
   return (
     <>
+      {tabs}
       {v.ledger && <LedgerSummary ledger={v.ledger} canEdit={canEdit} onEdit={onEdit} />}
       {v.lead && v.leadEdit && canEdit
         ? <div className="flex items-start gap-1"><div className="min-w-0 flex-1">{v.lead}</div><span className="pt-1"><EditButton request={v.leadEdit} onEdit={onEdit} /></span></div>
@@ -274,8 +291,7 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
         </div>
       )}
       {names.length > 1 && v.holders && (
-        <div className="mb-1 flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label={`Filter by ${(v.holders.label ?? 'holder').toLowerCase()}`}>
-          {v.holders.label && <span className="text-xs text-ink-3">{v.holders.label}</span>}
+        <div className="mb-1 flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label="Filter by holder">
           {[null, ...names].map((h) => (
             <button
               key={h ?? ''} type="button" aria-pressed={picked === h} onClick={() => setWho(h)}
@@ -283,7 +299,6 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
                 picked === h ? 'border-accent bg-accent font-semibold text-white' : 'border-line bg-surface text-ink-2 hover:bg-sunk')}
             >
               {h ?? 'All'}
-              {h !== null && v.holders!.chip && <span className={cx('ml-1 tabular-nums', picked === h ? 'opacity-90' : 'text-ink-3')}>{v.holders!.chip(rowsFor(v, h))}</span>}
             </button>
           ))}
           {picked && (
@@ -354,6 +369,69 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
         </table>
       </div>
     </>
+  );
+}
+
+/**
+ * A section's rows grouped (jewellery by where it's kept): one line per group with its
+ * figures, largest first, and a line for all of them. A group opens to list its rows.
+ */
+function Breakdown({ view: v }: { view: View }) {
+  const b = v.breakdown!;
+  const [opened, setOpened] = useState<string | null>(null);
+  const groups = useMemo(() => {
+    const by = new Map<string, Row[]>();
+    for (const r of v.recs) { const k = b.of(r) || 'Not recorded'; by.set(k, [...(by.get(k) ?? []), r]); }
+    return [...by].sort((x, y) => b.size(y[1]) - b.size(x[1]) || x[0].localeCompare(y[0]));
+  }, [v.recs, b]);
+  const cols = b.figures.length + 1;
+  return (
+    // Phones: short headings and closer columns, so every figure fits without scrolling sideways
+    <div className="pb-1">
+      <table className="tbl [&_td]:!pr-2.5 [&_th]:!pr-2.5 sm:[&_td]:!pr-4 sm:[&_th]:!pr-4 [&_td:last-child]:!pr-0 [&_th:last-child]:!pr-0">
+        <thead>
+          <tr>
+            <th>{b.label}</th>
+            {b.figures.map((f) => (
+              <th key={f.head} className="num">
+                {f.short ? <><span className="sm:hidden">{f.short}</span><span className="hidden sm:inline">{f.head}</span></> : f.head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map(([name, rows]) => {
+            const open = opened === name;
+            return [
+              <tr key={name} className="cursor-pointer hover:bg-sunk" onClick={() => setOpened(open ? null : name)}>
+                <td className="!whitespace-normal font-medium text-ink">
+                  <button type="button" className="inline-flex cursor-pointer items-start gap-1 text-left" aria-expanded={open}>
+                    <IconChevronRight size={14} stroke={2} className={cx('mt-0.5 flex-none text-ink-3 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden="true" />
+                    {name}
+                  </button>
+                </td>
+                {b.figures.map((f) => <td key={f.head} className="num">{f.value(rows)}</td>)}
+              </tr>,
+              open && (
+                <tr key={`${name}␟items`}>
+                  <td colSpan={cols} className="!whitespace-normal !pt-0">
+                    <ul className="ml-5 border-l border-line pl-3 text-xs text-ink-2">
+                      {rows.map((r) => { const it = b.item(r); return (
+                        <li key={r._key} className="flex justify-between gap-3 py-0.5"><span className="min-w-0">{it.name}</span><span className="whitespace-nowrap tabular-nums">{it.value}</span></li>
+                      ); })}
+                    </ul>
+                  </td>
+                </tr>
+              ),
+            ];
+          })}
+          <tr className="font-semibold">
+            <td>All</td>
+            {b.figures.map((f) => <td key={f.head} className="num strong">{f.value(v.recs)}</td>)}
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 

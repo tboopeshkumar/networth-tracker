@@ -59,11 +59,22 @@ export interface View<R extends Row = Row> {
   leadEdit?: EditRequest;
   /** a short line under it, with its own Edit: what the holding is valued at (Gold (UAE)'s price) */
   valuation?: { line: ReactNode; edit?: EditRequest };
+  /** rows can be narrowed to one holder: whose a row is, and what a narrowed list adds up to */
+  holders?: { of: (r: R) => string; total: (rows: R[]) => ReactNode };
   /**
-   * rows can be narrowed to one holder: whose a row is, and what a narrowed list adds up to.
-   * `label` names what the chips pick (Holder by default); `chip` shows each one's own total on it.
+   * A second tab beside the rows, with them grouped (jewellery by where it's kept): what
+   * groups a row, the figures for each group and for all, and how each row reads inside its group.
    */
-  holders?: { of: (r: R) => string; total: (rows: R[]) => ReactNode; label?: string; chip?: (rows: R[]) => ReactNode };
+  breakdown?: {
+    tab: string;
+    label: string;
+    of: (r: R) => string;
+    /** `short`: the heading on phones */
+    figures: { head: string; short?: string; value: (rows: R[]) => ReactNode }[];
+    /** the larger first */
+    size: (rows: R[]) => number;
+    item: (r: R) => { name: ReactNode; value: ReactNode };
+  };
   /** false: no row count in the header */
   count?: false;
   /** rows can be put in a chosen order, kept in the sheet */
@@ -345,8 +356,19 @@ export function buildViews(model: Model): View[] {
     views.push(view<Row>({
       id: `jewels:${i}`, group: JEWELLERY_GROUP, name: s.title, add: { kind: 'add', id: `jewels:${i}` },
       recs: s.rows as unknown as Row[], total: `${num(s.grams)} g`, count: false,
-      // Where the pieces are kept: a chip per place with its grams, to narrow the list to it
-      holders: { of: (r) => String(r.location ?? '').trim(), total: grams, label: 'Kept at', chip: grams },
+      // Where the pieces are kept: a tab of places, with grams and sovereigns (8 g) for each
+      ...(s.table.cols.location !== undefined ? {
+        breakdown: {
+          tab: 'By location', label: 'Kept at', of: (r: Row) => String(r.location ?? '').trim(),
+          figures: [
+            { head: 'Pieces', short: 'Pcs', value: (rows: Row[]) => rows.length },
+            { head: 'Grams', value: grams },
+            { head: 'Sovereigns', short: 'Sov.', value: (rows: Row[]) => num(sum(rows, 'grams') / 8, 2) },
+          ],
+          size: (rows: Row[]) => sum(rows, 'grams'),
+          item: (r: Row) => ({ name: item(r), value: `${num(r.grams, 3)} g` }),
+        },
+      } : {}),
       columns: [
         { head: 'Bought', render: when },
         { head: 'Item', name: true, render: item },
