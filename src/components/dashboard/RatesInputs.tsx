@@ -39,7 +39,7 @@ export function RatesInputs({ model, canEdit, onEdit }: { model: Model; canEdit:
   const dated = (v: unknown, rest: string, undated: string) => (isNum(v) ? `As of ${fmtDay(v)} · ${rest}` : undated);
   // UAE 22K gold as Gulf News publishes it, for reference; the holding's own sell price is under Holdings → Gold (UAE)
   const gold22 = model.ratesFeed.find((f) => f.label === 'Gold 22K UAE (AED/g)');
-  if (isNum(gold22?.value)) tiles.push({ label: 'Gold 22K (UAE)', value: `AED ${price2(gold22.value)}`, note: `Daily · ${fmtDay(gold22.rateDate)} · per g`, live: true, feed: gold22.label });
+  if (isNum(gold22?.value)) tiles.push({ label: 'Gold 22K (UAE)', value: `AED ${price2(gold22.value)}`, note: `${/^estimated/i.test(gold22.source) ? 'Estimated' : 'Daily'} · ${fmtDay(gold22.rateDate)} · per g`, live: true, feed: gold22.label });
   // Silver's world spot price likewise; the holding's sell price is under Holdings → Silver (UAE).
   // A sheet that types its silver price, without the feed, still edits it here.
   const silver = model.ratesFeed.find((f) => f.label === 'Silver UAE (AED/oz)');

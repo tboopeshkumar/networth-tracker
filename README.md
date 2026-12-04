@@ -273,8 +273,10 @@ In the app, open *Rates & other inputs* → **AED → INR** → *Live rate from 
 | Gold 999 (₹/g) | IBJA 999 closing rate, averaged over the last three business days — the formula sovereign gold bonds are redeemed at |
 | AED → INR | Google Finance USD → INR ÷ 3.6725 (the AED peg) |
 | Gold 24K UAE (AED/g) | Gulf News, UAE gold: the live 24 Carat price, which dealers' buyback prices track most closely (else the latest of the day's Dubai retail rates) |
-| Gold 22K UAE (AED/g) | Gulf News's historical gold rates page: the day's Dubai 22K rate, as published; shown under *Rates & other inputs* and charted under *Price movements*. The first run fills in the page's 30 days |
+| Gold 22K UAE (AED/g) | Gulf News's historical gold rates page: the day's Dubai 22K rate, as published; shown under *Rates & other inputs* and charted under *Price movements*. The first run fills in the six months the page holds |
 | Silver UAE (AED/oz) | gold-api.com's world spot silver price (XAG, US dollars per troy ounce) × 3.6725; shown under *Rates & other inputs* as *Silver spot* |
+
+Both UAE gold rates are read from the data Gulf News embeds in its pages, not from their tables, so a redesign doesn't break them (the tables are read only if that data is missing). If Gulf News can't be read at all, they're estimated from the world spot price (gold-api.com): 24K at 1.36% over spot, 22K at 92.6% of that, as measured against the published rates over three months. An estimate says *Estimated from spot* in the feed's Source column and shows as a warning under *Worth a look*.
 
 1. In **Extensions → Apps Script**, add a script file, paste `RatesFeed.gs` in, and also paste the updated `NavFeed.gs` (it adds the menu items). Save and reload the sheet.
 2. **Net Worth** menu → **Refresh gold & AED rates now**. The first run asks you to approve fetching from the web.

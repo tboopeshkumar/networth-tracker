@@ -233,6 +233,47 @@ test('Rates: UAE 24K gold is the latest of the day\'s prices, or yesterday\'s be
   assert.deepEqual(days.map((r) => r[5]), [408.75, 418.25, 410.75], 'the month back fills the 22K column');
 });
 
+test('Rates: UAE gold is read from the data Gulf News embeds, before its tables', () => {
+  const s = scripts({}, () => ({}));
+  // Made-up prices; numbers come as text or numbers, and strings may hold brackets
+  const embedded = `<table><tr><th>Date</th><th>22K</th></tr><tr><td>4 Dec 2026</td><td>1.00</td></tr></table>
+    <script>window.__STATE__={"qt":{"data":{"note":"a } and ] in text","historicalGoldApiData":[
+      {"date":"2026-06-07","carat22":"483.00","carat24":"521.75"},
+      {"date":"2026-12-04","carat22":410.75,"carat24":443.5},
+      {"date":"2026-12-03","carat22":"418.25","carat24":451.75}],
+      "ogoldApiData":{"data":{"carat22":401.18,"carat24":437.65},"lastUpdated":"2026-12-02T21:50:03+04:00"}}}};</script>`;
+  const h = JSON.parse(JSON.stringify(s.parseGoldUaeHistory_(embedded, '22K')));
+  assert.deepEqual([h.value, h.ymd, h.history.length, h.history.at(-1).value], [410.75, [2026, 12, 4], 3, 483], 'the embedded months, not the table');
+  assert.deepEqual(JSON.parse(JSON.stringify(s.parseGoldUae_(embedded, 24))), { value: 437.65, ymd: [2026, 12, 2], source: 'Gulf News UAE (live)' });
+  assert.equal(s.embeddedJson_('"x":{"a":"}"', 'x'), null, 'cut short: nothing');
+  assert.equal(s.embeddedJson_('<p>nothing here</p>', 'x'), null);
+});
+
+test('Rates: when Gulf News can\'t be read, UAE gold is estimated from spot and said so; with no spot either, the old value stays', () => {
+  const feed = () => ({ 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['AED → INR', 26.1, 's', 'x', 'x'], ['Gold 24K UAE (AED/g)', 440, 's', 'x', 'x'], ['Gold 22K UAE (AED/g)', 408, 's', 'x', 'x']]) });
+  const run = (sheets: ReturnType<typeof feed>, spot: boolean) => {
+    const t = scripts(sheets, (url) => (spot && url === 'https://api.gold-api.com/price/XAU'
+      ? { text: '{"currency":"USD","price":3700,"updatedAt":"2026-12-04T10:00:00Z"}' } : { code: 503 }));
+    t.fetchAedInr_ = () => ({ value: 26.2, ymd: null, source: 'Google Finance' });
+    t.fetchAedHistory_ = () => [];
+    runInNewContext('refreshRates()', t);
+    return (label: string) => sheets['Rates Feed'].rows.find((r) => r[0] === label)?.slice(1, 3);
+  };
+  const sheets = feed();
+  const row = run(sheets, true);
+  const est24 = Math.round(3700 * 3.6725 / 31.1035 * 1.0136 * 100) / 100;
+  assert.deepEqual(row('Gold 24K UAE (AED/g)'), [est24, 'Estimated from spot (gold-api.com)']);
+  assert.deepEqual(row('Gold 22K UAE (AED/g)'), [Math.round(3700 * 3.6725 / 31.1035 * 1.0136 * 0.926 * 100) / 100, 'Estimated from spot (gold-api.com)']);
+  const st = status(sheets as Record<string, Sheet>, 'Gold & AED rates')!;
+  assert.equal(st[1], 'Warning');
+  assert.match(String(st[2]), /HTTP 503; estimated from the world spot price/);
+
+  const none = feed();
+  const row2 = run(none, false);
+  assert.deepEqual(row2('Gold 24K UAE (AED/g)'), [440, 's'], 'kept');
+  assert.match(String(status(none as Record<string, Sheet>, 'Gold & AED rates')![2]), /no spot price to estimate from/);
+});
+
 test('Rates: silver is gold-api.com\'s dollar spot price, in AED at the peg, dated by its own day', () => {
   const s = scripts({}, () => ({}));
   const r = JSON.parse(JSON.stringify(s.parseSilver_('{"currency":"USD","name":"Silver","price":44.418499,"symbol":"XAG","updatedAt":"2026-12-02T17:51:15Z"}')));

@@ -13,7 +13,11 @@
  * Point the cells that use a rate at it, for example
  *   =VLOOKUP("Gold 22C (₹/g)", 'Rates Feed'!A:B, 2, FALSE)
  * The UAE 24K and 22K rates (AED per gram) are there too: 24K is Gulf News's
- * live price, 22K the Dubai rate its historical page publishes for the day. The 24K rate can price gold
+ * live price, 22K the Dubai rate its historical page publishes for the day.
+ * Both are read from the data Gulf News embeds in its pages (its tables only
+ * when that's missing), so a redesign doesn't break them. If Gulf News fails
+ * altogether, they're estimated from the world spot price instead, marked
+ * "Estimated from spot" in column C and as a warning in Feed Status. The 24K rate can price gold
  * held in the UAE; a dealer buys back a little under it, e.g. 2.5% less:
  *   =ROUND(VLOOKUP("Gold 24K UAE (AED/g)", 'Rates Feed'!A:B, 2, FALSE) * (1 - 2.5%), 2)
  * Silver's world spot price, in AED per troy ounce, is there too
@@ -45,6 +49,12 @@ const GOLD_UAE_URL = 'https://gulfnews.com/gold-forex';
 const GOLD_UAE_HISTORY_URL = 'https://gulfnews.com/gold-forex/historical-gold-rates';
 const IBJA_URL = 'https://ibjarates.com/';
 const SILVER_URL = 'https://api.gold-api.com/price/XAG';
+const GOLD_SPOT_URL = 'https://api.gold-api.com/price/XAU';
+const TROY_OZ_G = 31.1035;
+// Measured over 91 days to Dec 2026: Dubai 24K ran 1.36% over the previous day's spot,
+// and 22K is always 92.6% of 24K. Only for estimates when Gulf News can't be read.
+const UAE_24K_OVER_SPOT = 1.0136;
+const UAE_22K_OF_24K = 0.926;
 const AED_USD_PEG = 3.6725;
 const HISTORY_TAB = 'Rates History';
 const RATE_LABELS = [GOLD_LABEL, GOLD999_LABEL, AED_LABEL, GOLD_UAE_LABEL, GOLD22_UAE_LABEL, SILVER_UAE_LABEL];
@@ -126,8 +136,24 @@ function refreshRates_(warn, labels) {
   if (only.includes(GOLD_LABEL)) put(GOLD_LABEL, fetchGold22_);
   if (only.includes(GOLD999_LABEL)) put(GOLD999_LABEL, fetchGold999_);
   if (only.includes(AED_LABEL)) put(AED_LABEL, () => fetchAedInr_(sh));
-  if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, () => parseGoldUae_(fetchGoldUaePage_(), 24));
-  if (only.includes(GOLD22_UAE_LABEL)) put(GOLD22_UAE_LABEL, () => parseGoldUaeHistory_(fetchPage_(GOLD_UAE_HISTORY_URL, 'Gulf News'), '22K'));
+  // Gulf News, or failing that an estimate from spot, said so in Feed Status
+  let spot = null;
+  const orSpot = (label, read, share) => () => {
+    try {
+      return read();
+    } catch (e) {
+      try {
+        spot = spot || parseSpot_(fetchPage_(GOLD_SPOT_URL, 'gold-api.com'), 'gold');
+      } catch (e2) {
+        throw new Error(e.message + ', and no spot price to estimate from (' + e2.message + ')');
+      }
+      const usd = spot.usd;
+      warn(label + ': ' + e.message + '; estimated from the world spot price instead.');
+      return { value: Math.round(usd * AED_USD_PEG / TROY_OZ_G * UAE_24K_OVER_SPOT * share * 100) / 100, ymd: spot.ymd, source: 'Estimated from spot (gold-api.com)' };
+    }
+  };
+  if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, orSpot(GOLD_UAE_LABEL, () => parseGoldUae_(fetchGoldUaePage_(), 24), 1));
+  if (only.includes(GOLD22_UAE_LABEL)) put(GOLD22_UAE_LABEL, orSpot(GOLD22_UAE_LABEL, () => parseGoldUaeHistory_(fetchPage_(GOLD_UAE_HISTORY_URL, 'Gulf News'), '22K'), UAE_22K_OF_24K));
   if (only.includes(SILVER_UAE_LABEL)) put(SILVER_UAE_LABEL, fetchSilverUae_);
   if (!fresh) throw new Error('No rate could be refreshed, so the previous ones were kept.');
 
@@ -255,11 +281,21 @@ function fetchPage_(url, name) {
 
 /**
  * The Dubai rate for a carat ('24K', '22K'…) from Gulf News's historical
- * page: a table of Date | 24K | 22K | 21K | 18K | 14K, newest first, about 30
- * days, today's row updated through the day. The newest is the value; the
- * rest go into Rates History.
+ * page, today's updated through the day. The newest is the value; the rest go
+ * into Rates History. Read from the data the page embeds, or failing that its
+ * table: Date | 24K | 22K | 21K | 18K | 14K, newest first, about 30 days.
  */
 function parseGoldUaeHistory_(html, carat) {
+  // The data behind the table: [{ date: 'yyyy-mm-dd', carat24, carat22, … }], about six months
+  const data = embeddedJson_(html, 'historicalGoldApiData');
+  const key = 'carat' + String(carat).replace(/k$/i, '');
+  if (Array.isArray(data)) {
+    const history = data
+      .map((d) => ({ ymd: /^\d{4}-\d{2}-\d{2}$/.test(d && d.date) ? d.date.split('-').map(Number) : null, value: Number(d && d[key]) }))
+      .filter((h) => h.ymd && h.value > 0)
+      .sort((a, b) => dayKey_(b.ymd).localeCompare(dayKey_(a.ymd)));
+    if (history.length) return { value: history[0].value, ymd: history[0].ymd, source: 'Gulf News UAE (Dubai rate)', history };
+  }
   for (const rows of (html.match(/<table[\s\S]*?<\/table>/gi) || []).map(tableRows_)) {
     const head = (rows[0] || []).map((h) => h.toUpperCase());
     const col = head.indexOf(String(carat).toUpperCase());
@@ -288,6 +324,15 @@ function parseGoldUae_(html, carat) {
   const day = dated ? parseDayMonth_(dated[1]) : null;
   const number = (v) => { const n = Number(String(v || '').replace(/,/g, '')); return n > 0 ? n : 0; };
 
+  // The data behind the live table: { data: { carat24, carat22, … }, lastUpdated }
+  const ogold = embeddedJson_(html, 'ogoldApiData');
+  const live = ogold && ogold.data ? Number(ogold.data['carat' + k]) : 0;
+  if (live > 0) {
+    const at = ogold.lastUpdated ? new Date(ogold.lastUpdated) : null;
+    const ymd = at && !isNaN(at) ? Utilities.formatDate(at, RATES_ZONE, 'yyyy-MM-dd').split('-').map(Number) : day;
+    return { value: live, ymd, source: 'Gulf News UAE (live)' };
+  }
+
   const tables = (html.match(/<table[\s\S]*?<\/table>/gi) || []).map(tableRows_);
   // Live: a header row of "24 Carat 24K", "22 Carat 22K"…, the prices under it
   for (const rows of tables) {
@@ -315,6 +360,33 @@ function parseGoldUae_(html, carat) {
   throw new Error(k + ' Carat price not found in the UAE gold rates on the Gulf News page');
 }
 
+/**
+ * The JSON value a page embeds under "key": (an object or array), read by
+ * matching its brackets; null when it isn't there or doesn't parse.
+ */
+function embeddedJson_(html, key) {
+  const at = html.indexOf('"' + key + '":');
+  if (at < 0) return null;
+  const start = at + key.length + 3;
+  const open = html[start];
+  if (open !== '{' && open !== '[') return null;
+  let depth = 0, inString = false;
+  for (let i = start; i < html.length; i++) {
+    const c = html[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{' || c === '[') depth++;
+    else if (c === '}' || c === ']') {
+      if (--depth === 0) {
+        try { return JSON.parse(html.slice(start, i + 1)); } catch (e) { return null; }
+      }
+    }
+  }
+  return null;
+}
+
 /* ---------- Silver, world spot in AED (gold-api.com) ---------- */
 
 function fetchSilverUae_() {
@@ -323,18 +395,24 @@ function fetchSilverUae_() {
   return parseSilver_(res.getContentText());
 }
 
-/**
- * The XAG spot price, in US dollars per troy ounce, as AED at the peg. The
- * day is the price's own, in RATES_ZONE like the other rates.
- */
+/** The XAG spot price, in US dollars per troy ounce, as AED at the peg. */
 function parseSilver_(json) {
+  const { usd, ymd } = parseSpot_(json, 'silver');
+  return { value: Math.round(usd * AED_USD_PEG * 100) / 100, ymd, source: 'gold-api.com (spot)' };
+}
+
+/**
+ * A gold-api.com price: US dollars per troy ounce, and its day, in
+ * RATES_ZONE like the other rates.
+ */
+function parseSpot_(json, metal) {
   let j;
   try { j = JSON.parse(json); } catch (e) { throw new Error('gold-api.com sent something other than JSON'); }
   const usd = Number(j && j.price);
-  if (!(usd > 0) || (j.currency && j.currency !== 'USD')) throw new Error('no silver price in dollars from gold-api.com');
+  if (!(usd > 0) || (j.currency && j.currency !== 'USD')) throw new Error('no ' + metal + ' price in dollars from gold-api.com');
   const at = j.updatedAt ? new Date(j.updatedAt) : null;
   const ymd = at && !isNaN(at) ? Utilities.formatDate(at, RATES_ZONE, 'yyyy-M-d').split('-').map(Number) : null;
-  return { value: Math.round(usd * AED_USD_PEG * 100) / 100, ymd, source: 'gold-api.com (spot)' };
+  return { usd, ymd };
 }
 
 /* ---------- 999 gold, India (IBJA) ---------- */
