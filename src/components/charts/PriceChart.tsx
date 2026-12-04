@@ -12,8 +12,7 @@ interface Props {
   /** the series colour slot (--s1 … --s7) */
   slot: number;
   label: string;
-  /** a value as the axis shows it, and as the tooltip does */
-  tick: (v: number) => string;
+  /** a value as the tooltip shows it (the axis picks its own round steps) */
   value: (v: number) => string;
   /** extra tooltip lines for a point */
   more?: (p: RatePoint) => ReactNode;
@@ -23,7 +22,7 @@ interface Props {
  * One price over a few weeks: a line scaled to its own range, so day-to-day
  * moves are visible, with a crosshair that snaps to the nearest day.
  */
-export function PriceChart({ points: pts, slot, label, tick, value, more }: Props) {
+export function PriceChart({ points: pts, slot, label, value, more }: Props) {
   const [ref, W] = useElementWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const fill = useId().replace(/:/g, '');
@@ -39,7 +38,7 @@ export function PriceChart({ points: pts, slot, label, tick, value, more }: Prop
   // Spaced by date, so a missing day leaves a gap in time rather than squeezing the line
   const X = (day: number) => P.l + ((day - first) / span) * iw;
   const Y = (v: number) => P.t + ih - ((v - lo) / (hi - lo)) * ih;
-  const ticks = [0, 1, 2, 3].map((i) => lo + pad + ((hi0 - lo0) * i) / 3);
+  const { ticks, tick } = axisTicks(lo, hi, (hi0 - lo0 || hi0 * 0.01) / 3);
   const every = Math.max(1, Math.ceil(span / Math.max(2, Math.floor(iw / 70))));
   const days = pts.filter((p) => (p.day - first) % every === 0 || p === pts.at(-1));
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.day)},${Y(p.value)}`).join('');
@@ -64,7 +63,7 @@ export function PriceChart({ points: pts, slot, label, tick, value, more }: Prop
               <stop offset="100%" style={{ stopColor: color, stopOpacity: 0 }} />
             </linearGradient>
           </defs>
-          {(hi0 > lo0 ? ticks : [lo0]).map((v) => (
+          {ticks.map((v) => (
             <g key={v}>
               <line className="grid" x1={P.l} x2={P.l + iw} y1={Y(v)} y2={Y(v)} />
               <text className="tick" x={P.l - 8} y={Y(v) + 4} textAnchor="end">{tick(v)}</text>
@@ -94,4 +93,23 @@ export function PriceChart({ points: pts, slot, label, tick, value, more }: Prop
       )}
     </div>
   );
+}
+
+/**
+ * Round values for the axis between lo and hi, about `about` apart: of the steps
+ * 1, 2 or 5 times a power of ten, the one giving closest to four labels. Each
+ * label has just the decimals its step needs, so no two read the same.
+ */
+export function axisTicks(lo: number, hi: number, about: number) {
+  const mag = 10 ** Math.floor(Math.log10(about));
+  const at = (step: number) => {
+    const dp = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    const ticks: number[] = [];
+    for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) ticks.push(Number((i * step).toFixed(dp)));
+    return { ticks, dp };
+  };
+  const best = [0.1, 0.2, 0.5, 1, 2, 5, 10].map((m) => at(m * mag))
+    .reduce((a, b) => (Math.abs(b.ticks.length - 4) < Math.abs(a.ticks.length - 4) ? b : a));
+  const tick = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: best.dp, maximumFractionDigits: best.dp });
+  return { ticks: best.ticks, tick };
 }

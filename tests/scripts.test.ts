@@ -212,15 +212,25 @@ test('Rates: UAE 24K gold is the latest of the day\'s prices, or yesterday\'s be
 
   // In the feed: its own row, added the first time
   const sheets = { 'Rates Feed': new Sheet([['Rate', 'Value', 'Source', 'Rate date', 'Refreshed'], ['Gold 22C (₹/g)', 10000, 's', 'x', 'x'], ['Gold 999 (₹/g)', 12000, 's', 'x', 'x'], ['AED → INR', 26.1, 's', 'x', 'x']]) };
-  let asked = 0;
-  const t = scripts(sheets, (url) => (url === 'https://gulfnews.com/gold-forex' ? (asked++, { text: page('434.00', '') }) : { code: 500 }));
+  // 22K: the Dubai rate from the historical page, newest first, its month going into Rates History
+  const hist = `<table><tr><th>Date</th><th>24K</th><th>22K</th><th>21K</th></tr>
+    <tr><td>4 Dec 2026</td><td>443.50</td><td>410.75</td><td>393.75</td></tr>
+    <tr><td>3 Dec 2026</td><td>451.75</td><td>418.25</td><td>401.00</td></tr>
+    <tr><td>2 Dec 2026</td><td>441.25</td><td>408.75</td><td>391.75</td></tr></table>`;
+  const h = JSON.parse(JSON.stringify(s.parseGoldUaeHistory_(hist, '22K')));
+  assert.deepEqual([h.value, h.ymd, h.source, h.history.length], [410.75, [2026, 12, 4], 'Gulf News UAE (Dubai rate)', 3]);
+  assert.throws(() => s.parseGoldUaeHistory_('<table><tr><th>Type</th></tr></table>', '22K'), /22K price not found/);
+
+  const t = scripts(sheets, (url) => (url === 'https://gulfnews.com/gold-forex' ? { text: page('434.00', '') }
+    : url === 'https://gulfnews.com/gold-forex/historical-gold-rates' ? { text: hist } : { code: 500 }));
   t.fetchAedInr_ = () => ({ value: 26.2, ymd: null, source: 'Google Finance' });
   t.fetchAedHistory_ = () => [];
   runInNewContext('refreshRates()', t);
   const row = (label: string) => sheets['Rates Feed'].rows.find((r) => r[0] === label)?.slice(1, 4);
   assert.deepEqual(row('Gold 24K UAE (AED/g)'), [434, 'Gulf News UAE (morning)', '=DATE(2026,12,2)']);
-  assert.deepEqual(row('Gold 22K UAE (AED/g)'), [404.75, 'Gulf News UAE (afternoon)', '=DATE(2026,12,2)']);
-  assert.equal(asked, 1, 'the page is fetched once for both');
+  assert.deepEqual(row('Gold 22K UAE (AED/g)'), [410.75, 'Gulf News UAE (Dubai rate)', '=DATE(2026,12,4)']);
+  const days = (sheets as Record<string, Sheet>)['Rates History'].rows.filter((r) => /^2026-12-0[234]$/.test(String(r[0])));
+  assert.deepEqual(days.map((r) => r[5]), [408.75, 418.25, 410.75], 'the month back fills the 22K column');
 });
 
 test('Rates: silver is gold-api.com\'s dollar spot price, in AED at the peg, dated by its own day', () => {

@@ -12,8 +12,8 @@
  *   A Rate   B Value   C Source   D Rate date   E Refreshed
  * Point the cells that use a rate at it, for example
  *   =VLOOKUP("Gold 22C (₹/g)", 'Rates Feed'!A:B, 2, FALSE)
- * The UAE 24K and 22K rates (Gulf News's UAE gold rates, AED per gram) are
- * there too. The 24K rate can price gold
+ * The UAE 24K and 22K rates (AED per gram) are there too: 24K is Gulf News's
+ * live price, 22K the Dubai rate its historical page publishes for the day. The 24K rate can price gold
  * held in the UAE; a dealer buys back a little under it, e.g. 2.5% less:
  *   =ROUND(VLOOKUP("Gold 24K UAE (AED/g)", 'Rates Feed'!A:B, 2, FALSE) * (1 - 2.5%), 2)
  * Silver's world spot price, in AED per troy ounce, is there too
@@ -42,6 +42,7 @@ const GOLD22_UAE_LABEL = 'Gold 22K UAE (AED/g)';
 const SILVER_UAE_LABEL = 'Silver UAE (AED/oz)';
 const GOLD_URL = 'https://gulfnews.com/gold-forex/india-gold-prices';
 const GOLD_UAE_URL = 'https://gulfnews.com/gold-forex';
+const GOLD_UAE_HISTORY_URL = 'https://gulfnews.com/gold-forex/historical-gold-rates';
 const IBJA_URL = 'https://ibjarates.com/';
 const SILVER_URL = 'https://api.gold-api.com/price/XAG';
 const AED_USD_PEG = 3.6725;
@@ -125,11 +126,8 @@ function refreshRates_(warn, labels) {
   if (only.includes(GOLD_LABEL)) put(GOLD_LABEL, fetchGold22_);
   if (only.includes(GOLD999_LABEL)) put(GOLD999_LABEL, fetchGold999_);
   if (only.includes(AED_LABEL)) put(AED_LABEL, () => fetchAedInr_(sh));
-  // Both UAE rates come from one page, fetched once
-  let uaePage = null;
-  const uae = (carat) => () => parseGoldUae_(uaePage = uaePage || fetchGoldUaePage_(), carat);
-  if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, uae(24));
-  if (only.includes(GOLD22_UAE_LABEL)) put(GOLD22_UAE_LABEL, uae(22));
+  if (only.includes(GOLD_UAE_LABEL)) put(GOLD_UAE_LABEL, () => parseGoldUae_(fetchGoldUaePage_(), 24));
+  if (only.includes(GOLD22_UAE_LABEL)) put(GOLD22_UAE_LABEL, () => parseGoldUaeHistory_(fetchPage_(GOLD_UAE_HISTORY_URL, 'Gulf News'), '22K'));
   if (only.includes(SILVER_UAE_LABEL)) put(SILVER_UAE_LABEL, fetchSilverUae_);
   if (!fresh) throw new Error('No rate could be refreshed, so the previous ones were kept.');
 
@@ -246,9 +244,33 @@ function rateDay_([y, m, d]) {
 /* ---------- 24K and 22K gold, UAE (Gulf News) ---------- */
 
 function fetchGoldUaePage_() {
-  const res = UrlFetchApp.fetch(GOLD_UAE_URL, { muteHttpExceptions: true, followRedirects: true });
-  if (res.getResponseCode() !== 200) throw new Error('Gulf News returned HTTP ' + res.getResponseCode());
+  return fetchPage_(GOLD_UAE_URL, 'Gulf News');
+}
+
+function fetchPage_(url, name) {
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  if (res.getResponseCode() !== 200) throw new Error(name + ' returned HTTP ' + res.getResponseCode());
   return res.getContentText();
+}
+
+/**
+ * The Dubai rate for a carat ('24K', '22K'…) from Gulf News's historical
+ * page: a table of Date | 24K | 22K | 21K | 18K | 14K, newest first, about 30
+ * days, today's row updated through the day. The newest is the value; the
+ * rest go into Rates History.
+ */
+function parseGoldUaeHistory_(html, carat) {
+  for (const rows of (html.match(/<table[\s\S]*?<\/table>/gi) || []).map(tableRows_)) {
+    const head = (rows[0] || []).map((h) => h.toUpperCase());
+    const col = head.indexOf(String(carat).toUpperCase());
+    if (head[0] !== 'DATE' || col < 0) continue;
+    const history = rows.slice(1)
+      .map((r) => ({ ymd: parseDayMonth_(r[0]), value: Number(String(r[col] || '').replace(/,/g, '')) }))
+      .filter((h) => h.ymd && h.value > 0)
+      .sort((a, b) => dayKey_(b.ymd).localeCompare(dayKey_(a.ymd)));
+    if (history.length) return { value: history[0].value, ymd: history[0].ymd, source: 'Gulf News UAE (Dubai rate)', history };
+  }
+  throw new Error(carat + ' price not found in the Gulf News historical gold rates');
 }
 
 /**

@@ -46,13 +46,13 @@ export function PriceMovements({ model }: { model: Model }) {
         {aed.length > 1 && (
           <div className="min-w-0">
             <Headline label="AED → INR" pts={aed} show={(n) => num(n, 4)} />
-            <PriceChart points={aed} slot={CATEGORY_SLOT.Liquid} label="AED to INR rate" tick={(n) => num(n, 2)} value={(n) => num(n, 4)} />
+            <PriceChart points={aed} slot={CATEGORY_SLOT.Liquid} label="AED to INR rate" value={(n) => num(n, 4)} />
           </div>
         )}
         {gold.length > 1 && (
           <div className="min-w-0">
             <Headline label="Gold 22K (UAE)" pts={gold} show={(n) => `AED ${price2(n)}`} />
-            <PriceChart points={gold} slot={CATEGORY_SLOT.Gold} label="Gold 22K (UAE), AED per gram" tick={(n) => num(n, 0)} value={(n) => `AED ${price2(n)}`} />
+            <PriceChart points={gold} slot={CATEGORY_SLOT.Gold} label="Gold 22K (UAE), AED per gram" value={(n) => `AED ${price2(n)}`} />
           </div>
         )}
       </div>
