@@ -401,7 +401,7 @@ export function buildViews(model: Model): View[] {
         // the grams alone stay on the right, so they line up down the list
         title: <>{item(r)}<span className="text-xs font-normal text-ink-2">{[isNum(r.grams) && `${sov(r)} s`, r.location && String(r.location)].filter(Boolean).map((x) => ` · ${x}`).join('')}</span></>,
         value: `${num(r.grams, 3)} g`,
-        sub: join(when(r), r.shop), right: { text: paid(r) },
+        sub: join(when(r), r.shop),
       }),
     }));
   });

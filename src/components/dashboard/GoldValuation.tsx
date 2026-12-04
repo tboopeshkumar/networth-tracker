@@ -14,8 +14,6 @@ const SOVEREIGN_G = 8;
 export function GoldValuation({ v, feed = [] }: { v: Valuation; feed?: FeedRate[] }) {
   if (!isNum(v.grams)) return null;
   const daily = feedRateFor(feed, v.rateFormula);
-  const caveats = v.note?.replace(/^value\s*=[^.]*\.\s*/i, '').replace(/rate as of[^.]*\.?/i, '')
-    .replace(v.rateLive || daily ? /rate:?\s*(live|daily)[^.]*\.?/i : /$^/, '').trim();
 
   return (
     // Flush with the card's edges like the sections below it; the green stripe and shade mark it as the summary
@@ -40,7 +38,6 @@ export function GoldValuation({ v, feed = [] }: { v: Valuation; feed?: FeedRate[
         </div>
       )}
 
-      {caveats && <div className="mt-2.5 text-[11.5px] leading-snug text-ink-3">{caveats}</div>}
     </div>
   );
 }
