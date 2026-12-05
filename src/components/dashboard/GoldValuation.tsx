@@ -1,6 +1,6 @@
 import { IconCoin } from '@tabler/icons-react';
 import { fmtDate, inr, isNum, num } from '../../lib/format';
-import type { GoldValuation as Valuation } from '../../lib/jewellery';
+import { JEWELLERY_TAB, type GoldValuation as Valuation } from '../../lib/jewellery';
 import { feedRateFor, type FeedRate } from '../../lib/ratesFeed';
 import { Amount, Label } from '../ui';
 
@@ -37,7 +37,11 @@ export function GoldValuation({ v, feed = [] }: { v: Valuation; feed?: FeedRate[
           worth ≈ <b className="font-semibold text-ink tabular-nums"><Amount value={v.value} /></b>{isNum(v.rate) && <> at {inr(v.rate)}/g</>}
         </div>
       )}
-
+      {v.fromLists && (
+        <div className="mt-2 text-[11.5px] leading-snug text-warn">
+          Total Grams in the {JEWELLERY_TAB} tab couldn't be read, so this adds up the lists above it. Check that cell in the sheet.
+        </div>
+      )}
     </div>
   );
 }

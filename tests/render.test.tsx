@@ -12,6 +12,8 @@ import { Positions } from '../src/components/dashboard/Positions';
 import { RatesInputs } from '../src/components/dashboard/RatesInputs';
 import { buildViews, holdersIn, jewelleryByLocation, rowsFor } from '../src/components/dashboard/holdingViews';
 import { Summary } from '../src/components/dashboard/Summary';
+import { GoldValuation } from '../src/components/dashboard/GoldValuation';
+import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
 import { DemoSheets, type Fixture } from '../src/lib/demoSheets';
 import { n0, num } from '../src/lib/format';
 import { makeLinker } from '../src/lib/links';
@@ -127,6 +129,27 @@ test('jewellery by location is one table across all the lists: pieces, grams and
   assert.ok(card.includes(` · ${num(Number(piece.grams) / 8, 2)} s · ${String(piece.location)}`), 'sovereigns, then the place, follow the name');
   assert.ok(String(lists[0].card(piece).value).endsWith(' g'), 'only the grams on the right');
   assert.ok(!html.includes('Kept at '), 'no separate "Kept at" line');
+});
+
+test('when Total Grams can\'t be read, the valuation adds up the lists above it and says so', () => {
+  if (!existsSync(FIX)) return;
+  const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
+  const ok = readJewellery(f.values[JEWELLERY_TAB])!;
+  if (!ok || typeof ok.valuation.grams !== 'number' || !ok.valuation.parts.length) return;
+  assert.equal(ok.valuation.fromLists, false);
+  // Break the sheet's total, as a deleted row would (#REF!)
+  const grid = structuredClone(f.values[JEWELLERY_TAB]);
+  const r = grid.findIndex((row) => row.some((v) => /total grams/i.test(String(v))));
+  const c = grid[r].findIndex((v, j) => j > grid[r].findIndex((x) => /total grams/i.test(String(x))) && typeof v === 'number');
+  grid[r][c] = '#REF!';
+  for (let j = c + 1; j < grid[r].length; j++) if (typeof grid[r][j] === 'number') grid[r][j] = '#REF!';
+  const v = readJewellery(grid)!.valuation;
+  assert.equal(v.fromLists, true);
+  assert.ok(Math.abs(v.grams! - ok.valuation.grams!) < 0.01, 'same grams, from the lists');
+  if (typeof v.rate === 'number') assert.ok(Math.abs(v.value! - v.grams! * v.rate) < 0.01, 'value = grams × rate');
+  const html = renderToStaticMarkup(<GoldValuation v={v} />);
+  assert.ok(html.includes('sovereigns') && html.includes("couldn&#x27;t be read"), 'the banner stays, with a note to check the sheet');
+  assert.ok(!renderToStaticMarkup(<GoldValuation v={ok.valuation} />).includes('be read'), 'no note when the total reads fine');
 });
 
 test('messages can be dismissed, and a problem is announced as an alert', () => {

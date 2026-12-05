@@ -53,6 +53,11 @@ export interface GoldValuation {
    * block. Empty unless their grams add up to the sheet's own total.
    */
   parts: { title: string; grams: number }[];
+  /**
+   * The sheet's Total Grams couldn't be read (an error such as #REF!, or a
+   * renamed label), so grams and value were added up from the lists above the block.
+   */
+  fromLists: boolean;
 }
 
 export interface Jewellery {
@@ -150,7 +155,7 @@ export function readJewellery(grid: Grid | undefined, formulas?: Grid): Jeweller
   const numberBy = (re: RegExp) => { const hit = find(re); return hit ? firstNumberAfter(hit.row, hit.c) : null; };
   const noteHit = find(/^value\s*=/i);
   const titleHit = find(/gold valuation/i);
-  const grams = numberBy(/total grams/i);
+  let grams = numberBy(/total grams/i);
 
   // The rate is the first number right of its label; "live" when that cell fetches it
   const rateHit = find(/gold rate/i);
@@ -165,6 +170,13 @@ export function readJewellery(grid: Grid | undefined, formulas?: Grid): Jeweller
   // when it reconciles with the sheet's own total.
   const blockRow = titleHit?.i ?? find(/total grams/i)?.i ?? -1;
   let parts = sections.filter((s) => s.held && s.headerRow < blockRow).map((s) => ({ title: s.title, grams: s.grams }));
+  let value = numberBy(/estimated value/i);
+  // When the sheet's own total can't be read, the lists it covers still can: add them up
+  const fromLists = !isNum(grams) && parts.length > 0;
+  if (fromLists) {
+    grams = Math.round(parts.reduce((a, s) => a + s.grams, 0) * 1000) / 1000;
+    value = isNum(rate) ? grams * rate : null;
+  }
   if (!isNum(grams) || Math.abs(parts.reduce((a, s) => a + s.grams, 0) - grams) > 0.01) parts = [];
 
   return {
@@ -173,12 +185,13 @@ export function readJewellery(grid: Grid | undefined, formulas?: Grid): Jeweller
       title: titleHit ? String(titleHit.row[titleHit.c]).trim().replace(/\s+/g, ' ') : null,
       grams,
       rate,
-      value: numberBy(/estimated value/i),
+      value,
       note,
       rateAsOf: note?.match(/rate as of\s*([0-9]{1,2}[-\s][A-Za-z]{3,9}[-\s][0-9]{4})/i)?.[1] ?? null,
       rateLive,
       rateFormula,
       parts,
+      fromLists,
     },
   };
 }
