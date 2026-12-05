@@ -174,7 +174,7 @@ export function buildViews(model: Model): View[] {
   const shared = new Set(R.mf.map((r) => String(r.fund)).filter((f, i, all) => all.indexOf(f) !== i));
   const views: View[] = [
     view<RowOf<'mf'>>({
-      id: 'mf', group: 'Investments', name: 'Mutual funds', recs: R.mf, inr: sum(R.mf, 'current'), total: <Amount value={sum(R.mf, 'current')} />,
+      id: 'mf', group: 'Investments', count: false, name: 'Mutual funds', recs: R.mf, inr: sum(R.mf, 'current'), total: <Amount value={sum(R.mf, 'current')} />,
       // The oldest NAV in the list: the date the whole total is only as fresh as
       note: oldest(R.mf.map((r) => r.navDate)),
       lead: R.mf.length > 0 && inrBar(sum(R.mf, 'invested'), sum(R.mf, 'current')),
@@ -201,7 +201,7 @@ export function buildViews(model: Model): View[] {
       }),
     }),
     view<RowOf<'equity'>>({
-      id: 'equity', group: 'Investments', name: 'Equity', recs: R.equity, inr: sum(R.equity, 'currentInr'), total: <Amount value={sum(R.equity, 'currentInr')} />,
+      id: 'equity', group: 'Investments', count: false, name: 'Equity', recs: R.equity, inr: sum(R.equity, 'currentInr'), total: <Amount value={sum(R.equity, 'currentInr')} />,
       note: oldest(R.equity.map((r) => r.navDate)),
       lead: R.equity.length > 0 && inrBar(sum(R.equity, 'investedInr'), sum(R.equity, 'currentInr')),
       edit: editRow('equity'),
@@ -226,7 +226,7 @@ export function buildViews(model: Model): View[] {
     ...brokerView(model, model.etoro, 'etoro', 'eToro'),
     ...brokerView(model, model.ibkr, 'ibkr', 'IBKR'),
     view<RowOf<'sgb'>>({
-      id: 'sgb', group: 'Investments', name: 'Gold (SGB)', recs: R.sgb, inr: sum(R.sgb, 'market'), total: <Amount value={sum(R.sgb, 'market')} />,
+      id: 'sgb', group: 'Investments', count: false, name: 'Gold (SGB)', recs: R.sgb, inr: sum(R.sgb, 'market'), total: <Amount value={sum(R.sgb, 'market')} />,
       note: oldest(R.sgb.map((r) => r.valueDate)),
       edit: editRow('sgb'),
       holders: byHolder('market'),
@@ -246,7 +246,7 @@ export function buildViews(model: Model): View[] {
       }),
     }),
     view<RowOf<'fd'>>({
-      id: 'fd', group: 'Investments', name: 'Fixed deposits', recs: R.fd, inr: sum(R.fd, 'amount'), total: <Amount value={sum(R.fd, 'amount')} />,
+      id: 'fd', group: 'Investments', count: false, name: 'Fixed deposits', recs: R.fd, inr: sum(R.fd, 'amount'), total: <Amount value={sum(R.fd, 'amount')} />,
       edit: editRow('fd'),
       add: { kind: 'add', id: 'fd' },
       holders: byHolder('amount'),
@@ -457,7 +457,7 @@ function realEstateView(model: Model): View[] {
   const investedAed = sum(recs, 'invested');
   const toInr = n0(model.cells.fxAedInr?.value);
   return [view<Property>({
-    id: 'realEstate', group: 'Investments', name: 'Real estate', recs,
+    id: 'realEstate', group: 'Investments', count: false, name: 'Real estate', recs,
     inr: toInr > 0 ? totalAed * toInr : undefined,
     total: toInr > 0 ? <Amount value={totalAed * toInr} /> : aed(totalAed),
     // What was put in comes first, in the currency it was paid in; the header total is in rupees
@@ -526,7 +526,7 @@ function npsView(model: Model): View[] {
   const invested = model.cells.npsInvested?.value;
   const gain = isNum(invested) ? value - invested : null;
   return [view<RowOf<'nps'>>({
-    id: 'nps', group: 'Investments', name: 'NPS', recs, inr: value, total: <Amount value={value} />,
+    id: 'nps', group: 'Investments', count: false, name: 'NPS', recs, inr: value, total: <Amount value={value} />,
     note: oldest(recs.map((r) => r.navDate)),
     edit: editRow('nps'),
     // What's been paid in is the one NPS figure typed in by hand: edited here, on its own line
@@ -572,7 +572,7 @@ function brokerView(model: Model, feed: BrokerFeed | null, id: 'etoro' | 'ibkr',
   const toInr = { USD: n0(model.cells.fxUsdAed?.value) * aedInr, AED: aedInr, INR: 1 }[cur] ?? 0;
   const sym = cur === 'USD' ? '$' : cur;
   return [view<Row>({
-    id, group: 'Investments', name, recs,
+    id, group: 'Investments', count: false, name, recs,
     note: isNum(feed.refreshed) ? fmtDay(feed.refreshed) : undefined,
     inr: toInr > 0 ? totalLocal * toInr : undefined,
     total: toInr > 0 ? <Amount value={totalLocal * toInr} /> : money(totalLocal),
