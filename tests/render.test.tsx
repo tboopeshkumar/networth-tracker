@@ -15,7 +15,7 @@ import { Summary } from '../src/components/dashboard/Summary';
 import { GoldValuation } from '../src/components/dashboard/GoldValuation';
 import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
 import { DemoSheets, type Fixture } from '../src/lib/demoSheets';
-import { n0, num } from '../src/lib/format';
+import { n0, num, pct } from '../src/lib/format';
 import { makeLinker } from '../src/lib/links';
 import { loadAll } from '../src/lib/writer';
 import { withNpsSchemes, withoutNpsSchemes } from './layouts';
@@ -150,6 +150,16 @@ test('when Total Grams can\'t be read, the valuation adds up the lists above it 
   const html = renderToStaticMarkup(<GoldValuation v={v} />);
   assert.ok(html.includes('sovereigns') && html.includes("couldn&#x27;t be read"), 'the banner stays, with a note to check the sheet');
   assert.ok(!renderToStaticMarkup(<GoldValuation v={ok.valuation} />).includes('be read'), 'no note when the total reads fine');
+
+  // Not part of net worth: the banner shows the two together, and all gold's share of that
+  const value = ok.valuation.value;
+  if (typeof value === 'number') {
+    const both = renderToStaticMarkup(<GoldValuation v={ok.valuation} worth={1_000_000} goldInWorth={100_000} />);
+    assert.ok(both.includes('With net worth'));
+    assert.ok(both.includes(pct((100_000 + value) / (1_000_000 + value))), 'gold share of the combined total');
+    assert.ok(both.includes('10.0% without this'));
+    assert.ok(!renderToStaticMarkup(<GoldValuation v={ok.valuation} />).includes('With net worth'), 'nothing without a net worth');
+  }
 });
 
 test('messages can be dismissed, and a problem is announced as an alert', () => {

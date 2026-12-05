@@ -1,5 +1,5 @@
 import { IconCoin } from '@tabler/icons-react';
-import { fmtDate, inr, isNum, num } from '../../lib/format';
+import { fmtDate, inr, isNum, num, pct } from '../../lib/format';
 import { JEWELLERY_TAB, type GoldValuation as Valuation } from '../../lib/jewellery';
 import { feedRateFor, type FeedRate } from '../../lib/ratesFeed';
 import { Amount, Label } from '../ui';
@@ -11,7 +11,13 @@ const SOVEREIGN_G = 8;
  * The sheet's own gold valuation: the held 22C lists combined, priced at its
  * gold rate. Reference only — nothing here feeds a total.
  */
-export function GoldValuation({ v, feed = [] }: { v: Valuation; feed?: FeedRate[] }) {
+export function GoldValuation({ v, feed = [], worth, goldInWorth = 0 }: {
+  v: Valuation; feed?: FeedRate[];
+  /** the dashboard's net worth, which this gold isn't part of */
+  worth?: number;
+  /** the gold already inside that net worth (SGB, UAE gold) */
+  goldInWorth?: number;
+}) {
   if (!isNum(v.grams)) return null;
   const daily = feedRateFor(feed, v.rateFormula);
 
@@ -35,6 +41,16 @@ export function GoldValuation({ v, feed = [] }: { v: Valuation; feed?: FeedRate[
       {isNum(v.value) && (
         <div className="mt-0.5 text-[13px] text-ink-2">
           worth ≈ <b className="font-semibold text-ink tabular-nums"><Amount value={v.value} /></b>{isNum(v.rate) && <> at {inr(v.rate)}/g</>}
+        </div>
+      )}
+      {/* Not counted in net worth: what the two come to together, and gold's real share of that */}
+      {isNum(v.value) && isNum(worth) && worth > 0 && (
+        <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 border-t border-line pt-2.5 text-[12.5px] text-ink-2">
+          <span>With net worth <b className="font-semibold text-ink tabular-nums"><Amount value={worth + v.value} /></b></span>
+          <span>
+            All gold <b className="font-semibold text-ink tabular-nums">{pct((goldInWorth + v.value) / (worth + v.value))}</b> of it
+            <span className="text-ink-3"> · {pct(goldInWorth / worth)} without this</span>
+          </span>
         </div>
       )}
       {v.fromLists && (

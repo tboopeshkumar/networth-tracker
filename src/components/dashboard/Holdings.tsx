@@ -1,6 +1,6 @@
 import { IconArrowsSort, IconCheck, IconChevronRight, IconMenu2, IconPlus } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { inr, isNum } from '../../lib/format';
+import { inr, isNum, n0 } from '../../lib/format';
 import type { ViewId } from '../../lib/links';
 import type { Ledger, Model, Row } from '../../lib/model';
 import { Amount, BTN, BTN_GHOST, BTN_PRIMARY, Card, DeleteButton, EditButton, GROUP_SLOT, PANEL, Pill, cx, slotColor, tint, type OnEdit } from '../ui';
@@ -45,7 +45,10 @@ export function Holdings({ model, canEdit, onEdit, open, onToggle, flash, sectio
           <div key={label}>
             {/* Each group opens with a band in its colour, edge to edge, with its total when it has one */}
             {!only && <GroupBand label={label} note={groupNote(model, label)} total={groupInr(vs)} />}
-            {label === JEWELLERY_GROUP && model.jewellery && <GoldValuation v={model.jewellery.valuation} feed={model.ratesFeed} />}
+            {label === JEWELLERY_GROUP && model.jewellery && <GoldValuation
+              v={model.jewellery.valuation} feed={model.ratesFeed} worth={model.totals.current}
+              goldInWorth={model.rows.networth.filter((r) => r.category === 'Gold').reduce((a, r) => a + n0(r.current), 0)}
+            />}
             {/* Sections run edge to edge of the card, like All positions: rows split by
                 hairlines, the group's colour as a stripe at the left edge */}
             {/* The last list runs to the card's bottom edge, its corners following the card's */}
