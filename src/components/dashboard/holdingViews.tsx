@@ -340,7 +340,7 @@ export function buildViews(model: Model): View[] {
 
   if (R.givenOut.length) {
     views.push(view<RowOf<'givenOut'>>({
-      id: 'givenOut', group: 'Money lent', name: 'Receivables', add: { kind: 'add', id: 'givenOut' }, recs: R.givenOut, inr: sum(R.givenOut, 'amount'), total: <Amount value={sum(R.givenOut, 'amount')} />,
+      id: 'givenOut', group: 'Money lent', name: 'Receivables', count: false, add: { kind: 'add', id: 'givenOut' }, recs: R.givenOut, inr: sum(R.givenOut, 'amount'), total: <Amount value={sum(R.givenOut, 'amount')} />,
       columns: [
         { head: 'Person', name: true, render: (r) => text(r.person) },
         { head: 'Given on', render: (r) => fmtDate(r.date) },
@@ -356,7 +356,7 @@ export function buildViews(model: Model): View[] {
   for (const L of Object.values(model.ledgers)) {
     const notes = (r: Row) => join(r.note, r.detail, r.interest);
     views.push(view({
-      id: `ledger:${L.sheet}`, group: 'Money lent', name: L.title, recs: L.rows, inr: n0(L.balance), total: <Amount value={L.balance} />, ledger: L,
+      id: `ledger:${L.sheet}`, group: 'Money lent', name: L.title, count: false, recs: L.rows, inr: n0(L.balance), total: <Amount value={L.balance} />, ledger: L,
       add: { kind: 'add', id: `ledger:${L.sheet}` },
       remove: (r) => ({ kind: 'remove', id: `ledger:${L.sheet}`, key: r._key }),
       columns: [
