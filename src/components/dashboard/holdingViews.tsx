@@ -314,7 +314,7 @@ export function buildViews(model: Model): View[] {
       const worth = S?.currentAed.value;
       const toInr = n0(model.cells.fxAedInr?.value);
       return view<RowOf<typeof id>>({
-        id, group: 'Metals · UAE', name: id === 'goldUae' ? 'Gold (UAE)' : 'Silver (UAE)', add: { kind: 'add', id },
+        id, group: 'Metals · UAE', name: id === 'goldUae' ? 'Gold (UAE)' : 'Silver (UAE)', count: false, add: { kind: 'add', id },
         recs: R[id], total: `${num(sum(R[id], 'qty'))} ${unit}`,
         inr: isNum(worth) && toInr > 0 ? worth * toInr : undefined,
         lead: isNum(invested) && invested > 0 && isNum(worth)
