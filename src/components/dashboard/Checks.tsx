@@ -1,11 +1,9 @@
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react';
-import { useMemo } from 'react';
-import { runChecks } from '../../lib/checks';
-import type { Grids, Model } from '../../lib/model';
+import type { Check } from '../../lib/checks';
 import { Card } from '../ui';
 
-export function Checks({ model, values, canEdit }: { model: Model; values: Grids; canEdit: boolean }) {
-  const checks = useMemo(() => runChecks(model, values, canEdit), [model, values, canEdit]);
+/** What looks off in the sheet. Summary's "worth a look" pill jumps here when there's anything. */
+export function Checks({ checks }: { checks: Check[] }) {
   return (
     <Card title="Worth a look" sub="Checked against the sheet on every load">
       {checks.length

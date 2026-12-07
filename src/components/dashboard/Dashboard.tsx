@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makeLinker, type ViewId } from '../../lib/links';
+import { runChecks } from '../../lib/checks';
 import type { Loaded } from '../../lib/writer';
 import { ChangeChart } from '../charts/ChangeChart';
 import { TrendChart } from '../charts/TrendChart';
@@ -25,6 +26,19 @@ interface Props {
 
 export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
   const linkOf = useMemo(() => makeLinker(model), [model]);
+  // Run here, not in the card: Summary points at them when there are any
+  const checks = useMemo(() => runChecks(model, data.values, canEdit), [model, data.values, canEdit]);
+  const checksAt = useRef<HTMLDivElement>(null);
+  const toChecks = useCallback(() => {
+    const card = checksAt.current?.firstElementChild as HTMLElement | null | undefined;
+    if (!card) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    card.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    // Ring it once it's in view, the way drilling into a holdings section does
+    card.classList.remove('flash');
+    void card.offsetWidth;
+    card.classList.add('flash');
+  }, []);
   const trend = model.rows.trend;
   // One range for both monthly charts, so their months line up; remembered on the device
   const ranges = useMemo(() => rangesFor(trend), [trend]);
@@ -69,7 +83,7 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
 
   return (
     <>
-      <Summary model={model} />
+      <Summary model={model} flagged={checks.length} onFlagged={toChecks} />
       {/* What moved since the last daily record, for sheets that keep one */}
       <Movers model={model} linkOf={linkOf} onDrill={drill} />
       {/* Cash first: the balances checked most often, straight after the summary */}
@@ -81,7 +95,7 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
       <RatesInputs model={model} canEdit={canEdit} onEdit={onEdit} />
       {/* The rates and gold valuation over the last month, for sheets that keep a Rates History */}
       <PriceMovements model={model} />
-      <Checks model={model} values={data.values} canEdit={canEdit} />
+      <div ref={checksAt} className="[&>*]:scroll-mt-20"><Checks checks={checks} /></div>
 
       <Card
         title="Net worth over time"

@@ -274,3 +274,12 @@ test('chart axes read in K, L or Cr at any size, and hide with the balances', ()
   assert.deepEqual(axisTicks(0, 6.36e6, 1.59e6).ticks.map(moneyTick), ['0', '20 L', '40 L', '60 L']);
   for (const s of ['50K', '−2 L', '1.5 Cr']) assert.equal(maskText(s).includes('•'), true, s);
 });
+
+test('the summary points at Worth a look when a check flags something, and says nothing otherwise', async () => {
+  if (!existsSync(FIX)) return;
+  const { model } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
+  const pill = (flagged: number) => renderToStaticMarkup(<Summary model={model} flagged={flagged} onFlagged={() => {}} />);
+  assert.ok(pill(1).includes('1 thing<!-- --> worth a look') || pill(1).includes('1 thing worth a look'));
+  assert.ok(pill(3).includes('3 things'));
+  assert.ok(!pill(0).includes('worth a look'));
+});

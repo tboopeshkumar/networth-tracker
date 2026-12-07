@@ -1,4 +1,4 @@
-import { IconArrowDownRight, IconArrowUpRight, IconCash, IconChartLine, IconMapPin, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowDown, IconArrowDownRight, IconArrowUpRight, IconCash, IconChartLine, IconMapPin, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { fmtDate, fmtMonth, isNum, n0, pct, ret, signedPct, tone } from '../../lib/format';
 import type { Model } from '../../lib/model';
@@ -43,7 +43,11 @@ function MixBar({ rows, total }: { rows: Model['rows']['networth']; total: numbe
   );
 }
 
-export function Summary({ model }: { model: Model }) {
+/**
+ * `flagged`: how many checks found something, with a way to jump to them; the
+ * Worth a look card sits far down the page, where a stopped feed is easy to miss.
+ */
+export function Summary({ model, flagged = 0, onFlagged }: { model: Model; flagged?: number; onFlagged?: () => void }) {
   const T = model.totals;
   const nw = model.rows.networth;
   const r = ret(T.pnl, T.invested);
@@ -71,6 +75,16 @@ export function Summary({ model }: { model: Model }) {
       {/* Invested leads: it's the capital actually committed, and it doesn't
           swing with the market the way current value does. */}
       <section className={cx(CARD, 'mb-3 p-5 sm:mb-4 sm:p-6')}>
+        {flagged > 0 && onFlagged && (
+          <button
+            type="button" onClick={onFlagged}
+            className="-mt-1 mb-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-warn/40 bg-warn-soft px-2.5 py-1 text-xs font-medium text-ink transition hover:brightness-95"
+          >
+            <IconAlertTriangle size={14} stroke={1.75} className="text-[color-mix(in_srgb,var(--warn)_70%,var(--ink-1))]" aria-hidden="true" />
+            {flagged === 1 ? '1 thing' : `${flagged} things`} worth a look
+            <IconArrowDown size={13} stroke={2} className="text-ink-3" aria-hidden="true" />
+          </button>
+        )}
         <div className="flex items-baseline justify-between gap-3">
           <Label>Invested capital</Label>
           {newest !== null && <span className="whitespace-nowrap text-xs text-ink-3">valued {fmtDate(newest)}</span>}
