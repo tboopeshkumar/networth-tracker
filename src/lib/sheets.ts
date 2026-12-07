@@ -45,6 +45,9 @@ export class MissingTabError extends Error {}
 export class AccessError extends Error {}
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
+
+/** The spreadsheet itself, in Google Sheets: for what's still done there (Apps Script menus, ledgers). */
+export const sheetUrl = (id: string) => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
 const quote = (tab: string) => `'${tab.replace(/'/g, "''")}'`;
 
 export class GoogleSheets implements SheetsBackend {

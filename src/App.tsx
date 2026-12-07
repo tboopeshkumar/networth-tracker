@@ -11,6 +11,7 @@ import { useIdleLock } from './hooks/useIdleLock';
 import { reloadApp, useUpdateCheck } from './hooks/useUpdateCheck';
 import { DEMO, useSession } from './hooks/useSession';
 import type { EditRequest } from './lib/editors';
+import { sheetUrl } from './lib/sheets';
 
 export function App() {
   const toast = useToast();
@@ -49,6 +50,9 @@ export function App() {
       {DEMO && <div className="bg-warn py-1 text-center text-xs font-semibold text-[#0b0b0b]">Demo mode — local fixture, nothing is sent to Google</div>}
       <Header
         sheetTitle={session?.backend.title}
+        // The demo's fixture has no spreadsheet to open
+        sheetUrl={session && !DEMO ? sheetUrl(session.backend.id) : undefined}
+        syncedAt={session?.syncedAt}
         email={s.identity?.email}
         canEdit={canEdit}
         demo={DEMO}

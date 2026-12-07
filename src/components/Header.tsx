@@ -1,14 +1,19 @@
-import { IconCheck, IconDots, IconEye, IconEyeOff, IconMoon, IconRefresh, IconReload, IconSun } from '@tabler/icons-react';
+import { IconCheck, IconDots, IconExternalLink, IconEye, IconEyeOff, IconMoon, IconRefresh, IconReload, IconSun } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { usePrivacy } from '../hooks/usePrivacy';
 import { useTheme } from '../hooks/useTheme';
 import { BUILT, VERSION, reloadApp } from '../hooks/useUpdateCheck';
+import { syncedLabel } from '../lib/format';
 import { Logo } from './Logo';
 import { ToastHost } from './Toast';
 import { BTN, cx } from './ui';
 
 interface Props {
   sheetTitle?: string;
+  /** the spreadsheet in Google Sheets, for what's still done there */
+  sheetUrl?: string;
+  /** when the data was last read from the sheet, in ms */
+  syncedAt?: number;
   email?: string;
   canEdit: boolean;
   showActions: boolean;
@@ -59,7 +64,7 @@ function RefreshButton({ onRefresh }: { onRefresh: () => Promise<boolean> }) {
   );
 }
 
-export function Header({ sheetTitle, email, canEdit, showActions, demo, updateReady, onRefresh, onSwitchSheet, onDisconnect, onSignOut, onExport, onImportCas }: Props) {
+export function Header({ sheetTitle, sheetUrl, syncedAt, email, canEdit, showActions, demo, updateReady, onRefresh, onSwitchSheet, onDisconnect, onSignOut, onExport, onImportCas }: Props) {
   const menu = useRef<HTMLDetailsElement>(null);
   const pick = (fn: () => void) => () => {
     if (menu.current) menu.current.open = false;
@@ -93,10 +98,12 @@ export function Header({ sheetTitle, email, canEdit, showActions, demo, updateRe
         <Logo />
         <div className="min-w-0">
           <div className="font-semibold leading-tight">Net Worth</div>
-          <div className="truncate text-xs text-ink-3">
-            {sheetTitle}
-            {/* On phones the email moves into the ⋯ menu, so the sheet name keeps its room */}
-            {email && <span className="hidden sm:inline"> · {demo ? 'demo' : email}</span>}
+          {/* On phones the sheet name and email move into the ⋯ menu, leaving room for when it was synced */}
+          <div className="flex min-w-0 text-xs text-ink-3">
+            <span className={cx('truncate', syncedAt !== undefined && 'hidden sm:block')}>{sheetTitle}</span>
+            {/* When the app last read the sheet: after changing something there, Refresh brings it in */}
+            {syncedAt !== undefined && <span className="flex-none"><span className="hidden sm:inline">&nbsp;· </span>{syncedLabel(syncedAt)}</span>}
+            {email && <span className="hidden min-w-0 truncate sm:block">&nbsp;· {demo ? 'demo' : email}</span>}
           </div>
         </div>
       </div>
@@ -132,7 +139,14 @@ export function Header({ sheetTitle, email, canEdit, showActions, demo, updateRe
               <div className="mb-1 border-b border-line px-2.5 pb-2 pt-1.5 text-xs text-ink-3">
                 Signed in as
                 <b className="block break-all font-medium text-ink">{canEdit ? account : `${account} (view only)`}</b>
+                {sheetTitle && syncedAt !== undefined && <span className="mt-1.5 block sm:hidden">Sheet<b className="block break-words font-medium text-ink">{sheetTitle}</b></span>}
               </div>
+              {/* For what's still done in the sheet: Apps Script menus, ledgers, rows the app doesn't add */}
+              {sheetUrl && (
+                <a href={sheetUrl} target="_blank" rel="noopener noreferrer" className={cx(MENU_ITEM, 'flex items-center justify-between gap-3 no-underline')} onClick={pick(() => {})}>
+                  Open in Google Sheets<IconExternalLink size={14} stroke={1.75} className="text-ink-3" aria-hidden="true" />
+                </a>
+              )}
               {canEdit && <button type="button" className={MENU_ITEM} onClick={pick(onImportCas)}>Import CAS (fund units)…</button>}
               <button type="button" className={MENU_ITEM} onClick={pick(onExport)}>Export to PDF…</button>
               {chosen && <button type="button" className={MENU_ITEM} onClick={pick(() => choose(null))}>Match device appearance</button>}

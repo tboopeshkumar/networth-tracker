@@ -16,7 +16,8 @@ import { Summary } from '../src/components/dashboard/Summary';
 import { GoldValuation } from '../src/components/dashboard/GoldValuation';
 import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
 import { DemoSheets, type Fixture } from '../src/lib/demoSheets';
-import { n0, num, pct } from '../src/lib/format';
+import { n0, num, pct, syncedLabel } from '../src/lib/format';
+import { sheetUrl } from '../src/lib/sheets';
 import { makeLinker } from '../src/lib/links';
 import { loadAll } from '../src/lib/writer';
 import { withNpsSchemes, withoutNpsSchemes } from './layouts';
@@ -221,4 +222,30 @@ test('hiding balances: market rates are kept visible, holdings are not', async (
   const open = renderToStaticMarkup(<RatesInputs model={model} canEdit onEdit={() => {}} />);
   if (model.cells.fxAedInr) assert.ok(/data-public=""[^>]*>(?:(?!data-public)[^])*?AED → INR/.test(open), 'the exchange rate stays visible');
   if (model.cells.npsInvested && !model.rows.nps.length) assert.ok(!/data-public=""[^>]*>(?:(?!<\/div><\/div>)[^])*?NPS contributions/.test(open), 'NPS stays hidden');
+});
+
+test('the header links to the sheet and says when it was last read', async () => {
+  const at = new Date(2026, 11, 7, 21, 44).getTime();
+  assert.equal(syncedLabel(at, new Date(2026, 11, 7, 23, 0).getTime()), 'Synced 9:44 pm');
+  assert.equal(syncedLabel(at, new Date(2026, 11, 8, 8, 0).getTime()), 'Synced 7 Dec, 9:44 pm');
+  assert.equal(sheetUrl('abc_123-XYZ'), 'https://docs.google.com/spreadsheets/d/abc_123-XYZ/edit');
+
+  // The header reads the device's light/dark setting; give it one
+  const g = globalThis as { window?: unknown };
+  const had = 'window' in g;
+  g.window ??= { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+  try {
+    const { Header } = await import('../src/components/Header');
+    const props = { canEdit: true, showActions: true, demo: false, onRefresh: async () => true,
+      onSwitchSheet() {}, onDisconnect() {}, onSignOut() {}, onExport() {}, onImportCas() {} };
+    const html = renderToStaticMarkup(<Header {...props} sheetTitle="Sheet" sheetUrl={sheetUrl('abc')} syncedAt={Date.now()} />);
+    assert.ok(/<a href="https:\/\/docs\.google\.com\/spreadsheets\/d\/abc\/edit" target="_blank" rel="noopener noreferrer"[^>]*>Open in Google Sheets/.test(html));
+    assert.ok(html.includes('Synced '));
+    assert.ok(/aria-label="Hide balances"/.test(html), 'the hide-balances switch');
+    // Nothing to open or date before a sheet is loaded
+    const bare = renderToStaticMarkup(<Header {...props} />);
+    assert.ok(!bare.includes('Open in Google Sheets') && !bare.includes('Synced'));
+  } finally {
+    if (!had) delete g.window;
+  }
 });
