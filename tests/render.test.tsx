@@ -238,6 +238,11 @@ test('the header links to the sheet', async () => {
     const html = renderToStaticMarkup(<Header {...props} sheetTitle="Sheet" sheetUrl={sheetUrl('abc')} />);
     assert.ok(/<a href="https:\/\/docs\.google\.com\/spreadsheets\/d\/abc\/edit" target="_blank" rel="noopener noreferrer"[^>]*>Open in Google Sheets/.test(html));
     assert.ok(/aria-label="Hide balances"/.test(html), 'the hide-balances switch');
+    // One circular arrow in the bar, Refresh (the sheet); reloading the app is a menu item
+    assert.ok(!html.includes('aria-label="Reload the app"'));
+    assert.ok(/<button[^>]*>Reload the app<\/button>/.test(html) && !html.includes('New version'));
+    const update = renderToStaticMarkup(<Header {...props} updateReady />);
+    assert.ok(update.includes('New version') && update.includes('aria-label="More: a newer version of the app is available"'));
     // Nothing to open before a sheet is loaded
     assert.ok(!renderToStaticMarkup(<Header {...props} />).includes('Open in Google Sheets'));
   } finally {

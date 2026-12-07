@@ -1,4 +1,4 @@
-import { IconCheck, IconDots, IconExternalLink, IconEye, IconEyeOff, IconMoon, IconRefresh, IconReload, IconSun } from '@tabler/icons-react';
+import { IconCheck, IconDots, IconExternalLink, IconEye, IconEyeOff, IconMoon, IconRefresh, IconSun } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { usePrivacy } from '../hooks/usePrivacy';
 import { useTheme } from '../hooks/useTheme';
@@ -106,17 +106,6 @@ export function Header({ sheetTitle, sheetUrl, email, canEdit, showActions, demo
         {showActions && (
           <RefreshButton onRefresh={onRefresh} />
         )}
-        {/* Refresh re-reads the sheet; this reloads the app itself, for a newer version. The dot means one is waiting. */}
-        {showActions && (
-          <button
-            type="button" className={cx(BTN.replace('px-3', 'px-2'), 'relative')} onClick={() => void reloadApp()}
-            title={updateReady ? 'Reload the app: a newer version is available' : 'Reload the app'}
-            aria-label={updateReady ? 'Reload the app: a newer version is available' : 'Reload the app'}
-          >
-            <IconReload size={16} stroke={1.75} aria-hidden="true" />
-            {updateReady && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-page bg-accent" aria-hidden="true" />}
-          </button>
-        )}
         {/* Blurs every amount, for a phone in public or a shared screen; tap one figure to see just that */}
         {showActions && (
           <button type="button" className={cx(BTN.replace('px-3', 'px-2'), privacy.hidden && 'text-accent')} title={eye} aria-label={eye} aria-pressed={privacy.hidden} onClick={privacy.toggle}>
@@ -129,7 +118,11 @@ export function Header({ sheetTitle, sheetUrl, email, canEdit, showActions, demo
         </button>
         {showActions && (
           <details className="relative" ref={menu}>
-            <summary className={BTN.replace('px-3', 'px-2')} aria-label="More"><IconDots size={16} stroke={1.75} aria-hidden="true" /></summary>
+            {/* The dot: a newer version of the app is waiting, under Reload the app */}
+            <summary className={cx(BTN.replace('px-3', 'px-2'), 'relative')} aria-label={updateReady ? 'More: a newer version of the app is available' : 'More'}>
+              <IconDots size={16} stroke={1.75} aria-hidden="true" />
+              {updateReady && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-page bg-accent" aria-hidden="true" />}
+            </summary>
             <div className="absolute right-0 top-[calc(100%+6px)] grid min-w-[230px] rounded-lg border border-line bg-surface p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.18)]">
               <div className="mb-1 border-b border-line px-2.5 pb-2 pt-1.5 text-xs text-ink-3">
                 Signed in as
@@ -144,6 +137,11 @@ export function Header({ sheetTitle, sheetUrl, email, canEdit, showActions, demo
               {canEdit && <button type="button" className={MENU_ITEM} onClick={pick(onImportCas)}>Import CAS (fund units)…</button>}
               <button type="button" className={MENU_ITEM} onClick={pick(onExport)}>Export to PDF…</button>
               {chosen && <button type="button" className={MENU_ITEM} onClick={pick(() => choose(null))}>Match device appearance</button>}
+              {/* Refresh (in the header) re-reads the sheet; this reloads the app itself, for a newer version */}
+              <button type="button" className={cx(MENU_ITEM, 'flex items-center justify-between gap-3')} onClick={pick(() => void reloadApp())}>
+                Reload the app
+                {updateReady && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">New version</span>}
+              </button>
               {!demo && <button type="button" className={MENU_ITEM} onClick={pick(onSwitchSheet)}>Choose a different sheet</button>}
               {!demo && <button type="button" className={MENU_ITEM} onClick={pick(onDisconnect)}>Revoke Google access</button>}
               <button type="button" className={MENU_ITEM} onClick={pick(onSignOut)}>Sign out</button>
