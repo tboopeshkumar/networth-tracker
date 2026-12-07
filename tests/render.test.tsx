@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { test } from 'vitest';
 
 import { PickScreen } from '../src/components/Screens';
-import { MONEY } from '../src/hooks/usePrivacy';
+import { MONEY, maskText } from '../src/hooks/usePrivacy';
 import { ToastCard } from '../src/components/Toast';
 import { Holdings } from '../src/components/dashboard/Holdings';
 import { Positions } from '../src/components/dashboard/Positions';
@@ -198,6 +198,21 @@ test('hiding balances: amounts are recognised in every form the app prints them,
     assert.ok(MONEY.test(s), s);
   for (const s of ['58.0%', '25.3212', '12.345 g', '3 s', 'AED → INR', 'AED / g', 'Nov \'26', 'Liquid', '16 lines'])
     assert.ok(!MONEY.test(s), s);
+});
+
+test('hiding balances: amounts become a fixed row of dots, currency and sign kept', () => {
+  const cases: [string, string][] = [
+    ['₹5,000', '₹•••••'], ['₹8.10 Cr', '₹•••••'], ['+₹45.87 L', '+₹•••••'], ['−₹35,000', '−₹•••••'],
+    ['−$120', '−$•••••'], ['AED 9,500', 'AED •••••'], ['AED −40', 'AED −•••••'], ['120 AED', '••••• AED'],
+    ['8.5 Cr', '•••••'], ['12 L', '•••••'],
+    ['16 lines · ₹78.46 Cr', '16 lines · ₹•••••'], ['Low AED 1.25 · High AED 3.50', 'Low AED ••••• · High AED •••••'],
+  ];
+  for (const [s, want] of cases) assert.equal(maskText(s), want, s);
+  // A number printed apart from its currency, AED {amount} in JSX, is hidden only beside one
+  assert.equal(maskText('9,500', 'AED '), '•••••');
+  assert.equal(maskText('9,500', '', ' L'), '•••••');
+  assert.equal(maskText('16'), '16');
+  assert.equal(maskText('58.0%'), '58.0%');
 });
 
 test('hiding balances: market rates are kept visible, holdings are not', async () => {

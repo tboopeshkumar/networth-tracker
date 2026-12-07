@@ -190,14 +190,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 }
 .sub2 { font-size: 11.5px; color: var(--ink-3); font-weight: 400; }
 
-/* Hide balances (usePrivacy): every amount blurs, scaled to its own font size
-   (with a floor, so small figures stay unreadable);
-   a tap reveals that one figure. */
-:root[data-private] [data-money]:not([data-shown]) {
-  filter: blur(max(3.5px, 0.22em));
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-}
-:root[data-private] [data-money] { transition: filter 150ms ease-out; }
-@media (prefers-reduced-motion: reduce) { :root[data-private] [data-money] { transition: none; } }
+/* Hide balances (usePrivacy): amounts show as dots; a tap shows that one figure. */
+:root[data-private] [data-money]:not([data-shown]) { cursor: pointer; }
+:root[data-private] [data-money]:not([data-shown]).underline { text-decoration: none; }
