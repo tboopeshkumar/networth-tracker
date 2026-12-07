@@ -68,19 +68,6 @@ export function Holdings({ model, canEdit, onEdit, open, onToggle, flash, sectio
                     {/* A long name gives way before the figures do */}
                     <span className="min-w-0 truncate font-medium">{v.name}</span>
                     {v.note && <span className="flex-none text-xs text-ink-3">{v.note}</span>}
-                    {/* Add sits by the name, so every section's total ends at the same right edge */}
-                    {canEdit && v.add && (
-                      <button
-                        type="button"
-                        className="-my-1 -ml-1 grid size-7 flex-none cursor-pointer place-items-center rounded-md text-ink-3 transition-colors hover:bg-sunk hover:text-accent"
-                        aria-label={`Add to ${v.name}`}
-                        title={`Add to ${v.name}`}
-                        // Inside <summary>: don't also open or close the section
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEdit(v.add!); }}
-                      >
-                        <IconPlus size={16} stroke={2} aria-hidden="true" />
-                      </button>
-                    )}
                     <span className="ml-auto flex flex-none items-center gap-2.5">
                       {/* On phones a dated header needs the room more than the count does */}
                       {v.count !== false && <span className={cx('rounded-full bg-sunk px-2 text-[11px] leading-[18px] text-ink-3 tabular-nums', v.note && 'hidden sm:inline')}>{v.recs.length}</span>}
@@ -251,8 +238,18 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
   useEffect(() => setOrder(null), [sheetOrder]);
   const canArrange = canEdit && !!v.reorder && v.recs.length > 1;
   const arrange = canArrange && (
-    <button type="button" className={cx(BTN_GHOST, 'ml-auto')} onClick={() => setOrder(v.recs.map((r) => r._key))}>
+    <button type="button" className={BTN_GHOST} onClick={() => setOrder(v.recs.map((r) => r._key))}>
       <IconArrowsSort size={14} stroke={1.75} aria-hidden="true" /><span>Arrange</span>
+    </button>
+  );
+  // Adding is here in the open section, not on its header: a button inside <summary> is
+  // invalid, and a near miss on it would open or close the section instead
+  const add = canEdit && v.add && (
+    <button
+      type="button" aria-label={`Add to ${v.name}`} onClick={() => onEdit(v.add!)}
+      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[13px] font-medium text-ink-2 transition-colors hover:bg-sunk hover:text-accent"
+    >
+      <IconPlus size={16} stroke={2} aria-hidden="true" />Add
     </button>
   );
   if (order && v.reorder) {
@@ -288,15 +285,18 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
               {h ?? 'All'}
             </button>
           ))}
-          {picked && (
-            <span className="ml-auto text-xs text-ink-3 tabular-nums">
-              {recs.length} of {v.recs.length} · <b className="font-semibold text-ink">{v.holders.total(recs)}</b>
-            </span>
-          )}
-          {!picked && arrange}
+          <span className="ml-auto flex items-center gap-2">
+            {picked && (
+              <span className="text-xs text-ink-3 tabular-nums">
+                {recs.length} of {v.recs.length} · <b className="font-semibold text-ink">{v.holders.total(recs)}</b>
+              </span>
+            )}
+            {!picked && arrange}
+            {add}
+          </span>
         </div>
       )}
-      {canArrange && !(names.length > 1 && v.holders) && <div className="mb-1 flex pt-1">{arrange}</div>}
+      {(canArrange || add) && !(names.length > 1 && v.holders) && <div className="mb-1 flex items-center justify-end gap-2 pt-1">{arrange}{add}</div>}
 
       {/* phones: one card per record */}
       <div className="md:hidden">

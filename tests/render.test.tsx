@@ -59,7 +59,7 @@ test('summary renders without a sheet-specific layout', async () => {
   }
 });
 
-test('an open ledger offers add in its header and delete on every entry, to editors only', async () => {
+test('an open ledger offers add in its bar, not inside the header, and delete on every entry, to editors only', async () => {
   if (!existsSync(FIX)) return;
   const { model } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
   const L = Object.values(model.ledgers)[0];
@@ -70,7 +70,9 @@ test('an open ledger offers add in its header and delete on every entry, to edit
   const count = (html: string, needle: string) => html.split(needle).length - 1;
 
   const html = render(true);
-  assert.equal(count(html, `aria-label="Add to ${L.title.replace(/&/g, '&amp;')}"`), 1, 'add button on the ledger header');
+  assert.equal(count(html, `aria-label="Add to ${L.title.replace(/&/g, '&amp;')}"`), 1, 'add button in the open section');
+  // No button inside any section header: it would be invalid, and a near miss toggles the section
+  for (const summary of html.match(/<summary[^]*?<\/summary>/g) ?? []) assert.ok(!summary.includes('<button'), summary.slice(0, 80));
   // Each entry is drawn twice: as a card for phones and as a table row for wider screens
   assert.equal(count(html, 'aria-label="Delete"'), L.rows.length * 2, 'a delete button per entry');
 
