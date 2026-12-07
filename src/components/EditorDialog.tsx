@@ -4,13 +4,15 @@ import { serialToIso, todaySerial } from '../lib/format';
 import type { Model } from '../lib/model';
 import { AccessError, AuthError, type SheetData } from '../lib/sheets';
 import { ConflictError, type Plan } from '../lib/writer';
+import { isTouch, useSheet } from '../hooks/useSheet';
 import { Saved } from './Saved';
 import { BTN, BTN_DANGER, BTN_PRIMARY } from './ui';
 
 const HINT = 'mb-3.5 text-[13px] text-ink-2';
 const ERR = 'mt-2.5 text-[13px] text-bad';
-const ACTIONS = 'mt-5 flex justify-end gap-2';
-const INPUT = 'w-full rounded-lg border border-line bg-sunk px-3 py-2 text-ink focus:outline-2 focus:-outline-offset-1 focus:outline-accent';
+// Pinned to the bottom of the dialog, so Cancel and Review stay in reach however long the form
+const ACTIONS = 'sheet-actions sticky bottom-0 z-[1] -mx-5 mt-5 flex justify-end gap-2 border-t border-line bg-surface px-5 py-3 sm:-mx-6 sm:px-6';
+const INPUT = 'field w-full rounded-lg border border-line bg-sunk px-3 text-ink focus:outline-2 focus:-outline-offset-1 focus:outline-accent';
 
 interface Props {
   request: EditRequest;
@@ -38,14 +40,12 @@ export function EditorDialog({ request, model, data, sheetTitle, onWrite, onClos
   const [saved, setSaved] = useState<Plan | null>(null);
   const close = useCallback(() => ref.current?.close(), []);
 
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
+  useSheet(ref);
+  useEffect(() => openSheet(ref.current), []);
 
   return (
-    <dialog ref={ref} className="m-auto w-[min(560px,calc(100vw-20px))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[0_24px_64px_rgba(0,0,0,0.3)]" onClose={onClose}>
-      <div className="max-h-[calc(100vh-60px)] overflow-y-auto p-5 sm:p-6">
+    <dialog ref={ref} className="sheet m-auto w-[min(560px,calc(100vw-20px))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[0_24px_64px_rgba(0,0,0,0.3)]" onClose={onClose}>
+      <div className="sheet-body px-5 pt-5 sm:px-6 sm:pt-6">
         {saved
           ? <Saved plan={saved} deleted={request.kind === 'remove'} onDone={close} />
           : def instanceof Error
@@ -54,6 +54,17 @@ export function EditorDialog({ request, model, data, sheetTitle, onWrite, onClos
       </div>
     </dialog>
   );
+}
+
+/**
+ * Opens a dialog. On a touch screen the dialog itself takes focus rather than its
+ * first field, so the keyboard waits until a field is tapped.
+ */
+export function openSheet(d: HTMLDialogElement | null) {
+  if (!d || d.open) return;
+  d.showModal();
+  // At once, before a keyboard can come up for whatever field the browser picked
+  if (isTouch()) { d.tabIndex = -1; d.focus({ preventScroll: true }); }
 }
 
 function Problem({ message, onClose }: { message: string; onClose: () => void }) {
@@ -75,7 +86,7 @@ function Flow({ def, sheetTitle, onWrite, onSaved, onDone }: { def: EditorDef; s
   const first = useRef<HTMLInputElement & HTMLSelectElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => { if (!review) first.current?.focus(); }, [review]);
+  useEffect(() => { if (!review && !isTouch()) first.current?.focus(); }, [review]);
   // Enter carries on from the form to the write. A deletion stays a deliberate click.
   useEffect(() => { if (review && !writing && !def.danger) confirm.current?.focus(); }, [review, writing, def.danger]);
 

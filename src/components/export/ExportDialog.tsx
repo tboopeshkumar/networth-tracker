@@ -4,6 +4,8 @@ import { VERSION } from '../../hooks/useUpdateCheck';
 import { BTN, BTN_PRIMARY } from '../ui';
 import { OUTDATED, isOutdated } from '../../hooks/useUpdateCheck';
 import { buildReport } from './report';
+import { useSheet } from '../../hooks/useSheet';
+import { openSheet } from '../EditorDialog';
 
 interface Props { model: Model; values: Grids; sheetTitle: string; onClose: () => void }
 
@@ -17,7 +19,8 @@ export function ExportDialog({ model, values, sheetTitle, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
+  useSheet(ref);
+  useEffect(() => openSheet(ref.current), []);
 
   const create = async () => {
     setBusy(true);
@@ -48,8 +51,8 @@ export function ExportDialog({ model, values, sheetTitle, onClose }: Props) {
   };
 
   return (
-    <dialog ref={ref} className="m-auto w-[min(480px,calc(100vw-20px))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[0_24px_64px_rgba(0,0,0,0.3)]" onClose={onClose}>
-      <div className="p-5 sm:p-6">
+    <dialog ref={ref} className="sheet m-auto w-[min(480px,calc(100vw-20px))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[0_24px_64px_rgba(0,0,0,0.3)]" onClose={onClose}>
+      <div className="sheet-body px-5 pt-5 sm:px-6 sm:pt-6">
         <h3 className="mb-1.5 text-base font-semibold">Export to PDF</h3>
         <p className="mb-3.5 text-[13px] text-ink-2">
           Every section, fully expanded, with exact amounts: summary, net worth lines, allocation, all holdings, cash and dues,
@@ -64,7 +67,7 @@ export function ExportDialog({ model, values, sheetTitle, onClose }: Props) {
         </label>
         <p className="mt-3 text-xs text-ink-3">The file holds your full financial picture: share it only with tools you trust.</p>
         {error && <p className="mt-2.5 text-[13px] text-bad" role="alert">{error}</p>}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="sheet-actions sticky bottom-0 z-[1] -mx-5 mt-5 flex justify-end gap-2 border-t border-line bg-surface px-5 py-3 sm:-mx-6 sm:px-6">
           <button type="button" className={BTN} disabled={busy} onClick={() => ref.current?.close()}>Cancel</button>
           <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={() => void create()}>{busy ? 'Creating…' : 'Create PDF'}</button>
         </div>

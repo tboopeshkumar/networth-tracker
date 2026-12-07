@@ -7,6 +7,8 @@ import { Saved } from '../Saved';
 import { AmcBadge, BTN, BTN_PRIMARY, PANEL, cx } from '../ui';
 import { OUTDATED, isOutdated } from '../../hooks/useUpdateCheck';
 import { PasswordNeeded, pdfText } from './pdfText';
+import { useSheet } from '../../hooks/useSheet';
+import { openSheet } from '../EditorDialog';
 
 interface Props { model: Model; onWrite: (plan: Plan) => Promise<void>; onClose: () => void }
 
@@ -30,7 +32,8 @@ export function CasImportDialog({ model, onWrite, onClose }: Props) {
   const [saved, setSaved] = useState<Plan | null>(null);
   const close = useCallback(() => ref.current?.close(), []);
 
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
+  useSheet(ref);
+  useEffect(() => openSheet(ref.current), []);
   const hasUnits = model.tables.mf.cols.units !== undefined;
 
   const read = async (f: File, pw?: string) => {
@@ -83,9 +86,9 @@ export function CasImportDialog({ model, onWrite, onClose }: Props) {
   };
 
   return (
-    <dialog ref={ref} className="m-auto w-[min(640px,calc(100vw-20px))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[0_24px_64px_rgba(0,0,0,0.3)]" onClose={onClose}>
+    <dialog ref={ref} className="sheet m-auto w-[min(640px,calc(100vw-20px))] rounded-xl border border-line bg-surface p-0 text-ink shadow-[0_24px_64px_rgba(0,0,0,0.3)]" onClose={onClose}>
       {saved && <div className="p-5 sm:p-6"><Saved plan={saved} onDone={close} /></div>}
-      <div className={cx('max-h-[calc(100vh-60px)] overflow-y-auto p-5 sm:p-6', saved && 'hidden')}>
+      <div className={cx('sheet-body px-5 pt-5 sm:px-6 sm:pt-6', saved && 'hidden')}>
         <h3 className="mb-1.5 text-base font-semibold">Import from CAS</h3>
         <p className="mb-3.5 text-[13px] text-ink-2">
           Pick your MF Central <b className="font-semibold">Consolidated Account Summary</b> PDF. It's read on this device, nothing is
@@ -157,7 +160,7 @@ export function CasImportDialog({ model, onWrite, onClose }: Props) {
         )}
 
         {error && <p className="mt-3 text-[13px] text-bad" role="alert">{error}</p>}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="sheet-actions sticky bottom-0 z-[1] -mx-5 mt-5 flex justify-end gap-2 border-t border-line bg-surface px-5 py-3 sm:-mx-6 sm:px-6">
           <button type="button" className={BTN} disabled={busy} onClick={() => ref.current?.close()}>{result ? 'Cancel' : 'Close'}</button>
           {result && changes.length > 0 && (
             <button type="button" className={BTN_PRIMARY} disabled={busy || !chosen.length} onClick={() => void write()}>
