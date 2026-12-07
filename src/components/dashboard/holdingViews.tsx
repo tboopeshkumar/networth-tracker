@@ -20,51 +20,6 @@ export interface Column<R> {
   name?: boolean;
   render: (r: R) => ReactNode;
   className?: (r: R) => string;
-  /** present when the rows can be sorted on this column, on screen only: the sheet's order is untouched */
-  sort?: Sort<R>;
-}
-
-export type SortKey = number | string | null;
-/** How a column sorts: the value it compares, and what kind it is (for its direction and wording) */
-export interface Sort<R> { kind: 'number' | 'date' | 'text'; key: (r: R) => SortKey }
-export type SortDir = 1 | -1;
-
-const numKey = (v: unknown): SortKey => (isNum(v) ? v : null);
-const textKey = (v: unknown): SortKey => (v === '' || v === null || v === undefined ? null : String(v));
-const byNum = <R,>(f: (r: R) => unknown): Sort<R> => ({ kind: 'number', key: (r) => numKey(f(r)) });
-const byDate = <R,>(f: (r: R) => unknown): Sort<R> => ({ kind: 'date', key: (r) => numKey(f(r)) });
-const byText = <R,>(f: (r: R) => unknown): Sort<R> => ({ kind: 'text', key: (r) => textKey(f(r)) });
-
-/** The first direction a column sorts in: biggest amounts, oldest dates (stale prices on top), A to Z. */
-export const firstDir = (s: Sort<never>): SortDir => (s.kind === 'number' ? -1 : 1);
-
-/** How each direction reads, for the phone's sort menu. */
-export const dirLabel = (s: Sort<never>, dir: SortDir): string =>
-  ({ number: { [-1]: 'high to low', 1: 'low to high' }, date: { 1: 'oldest first', [-1]: 'newest first' }, text: { 1: 'A to Z', [-1]: 'Z to A' } })[s.kind][dir];
-
-/** A header tapped: its first direction, then the other, then back to the sheet's order. */
-export function nextSort(cur: { head: string; dir: SortDir } | null, col: { head: string; sort: Sort<never> }) {
-  const first = firstDir(col.sort);
-  if (cur?.head !== col.head) return { head: col.head, dir: first };
-  return cur.dir === first ? { head: col.head, dir: -first as SortDir } : null;
-}
-
-/** The rows in a column's order. Blanks go last either way; ties keep the sheet's order. */
-export function sortRows<R>(rows: R[], s: Sort<R>, dir: SortDir): R[] {
-  return rows.map((r, i) => ({ r, i, k: s.key(r) })).sort((a, b) => {
-    if (a.k === null || b.k === null) return a.k === b.k ? a.i - b.i : a.k === null ? 1 : -1;
-    const c = typeof a.k === 'number' && typeof b.k === 'number'
-      ? a.k - b.k
-      : String(a.k).localeCompare(String(b.k), undefined, { numeric: true, sensitivity: 'base' });
-    return c * dir || a.i - b.i;
-  }).map((x) => x.r);
-}
-
-/** Whether a row's text (names, holder, type, shop, place ...) contains the search, ignoring case. */
-export function matches(r: Row, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return Object.entries(r).some(([k, v]) => !k.startsWith('_') && typeof v === 'string' && v.toLowerCase().includes(q));
 }
 
 export interface CardContent {
@@ -228,14 +183,14 @@ export function buildViews(model: Model): View[] {
       add: { kind: 'add', id: 'mf' },
       holders: byHolder('current'),
       columns: [
-        { head: 'Fund', name: true, render: (r) => <span className="flex items-center gap-2.5"><AmcBadge fund={r.fund} size={28} /><span>{text(r.fund)}<span className="sub2 block">{text(r.platform)}</span></span></span>, sort: byText((r) => r.fund) },
-        { head: 'Holder', render: (r) => text(r.holder), sort: byText((r) => r.holder) },
-        { head: 'Type', render: (r) => text(r.category), sort: byText((r) => r.category) },
-        { head: 'Invested', num: true, render: (r) => inr(r.invested), sort: byNum((r) => r.invested) },
-        { head: 'Current', num: true, render: (r) => inr(r.current), className: () => 'strong', sort: byNum((r) => r.current) },
-        { head: 'P&L', num: true, render: (r) => signedInr(r.pnl), className: (r) => tone(r.pnl), sort: byNum((r) => r.pnl) },
-        { head: 'Return', num: true, render: (r) => <Pill tone={tone(r.pnl)}>{signedPct(ret(r.pnl, r.invested))}</Pill>, sort: byNum((r) => ret(r.pnl, r.invested)) },
-        { head: 'NAV date', render: (r) => fmtDate(r.navDate), sort: byDate((r) => r.navDate) },
+        { head: 'Fund', name: true, render: (r) => <span className="flex items-center gap-2.5"><AmcBadge fund={r.fund} size={28} /><span>{text(r.fund)}<span className="sub2 block">{text(r.platform)}</span></span></span> },
+        { head: 'Holder', render: (r) => text(r.holder) },
+        { head: 'Type', render: (r) => text(r.category) },
+        { head: 'Invested', num: true, render: (r) => inr(r.invested) },
+        { head: 'Current', num: true, render: (r) => inr(r.current), className: () => 'strong' },
+        { head: 'P&L', num: true, render: (r) => signedInr(r.pnl), className: (r) => tone(r.pnl) },
+        { head: 'Return', num: true, render: (r) => <Pill tone={tone(r.pnl)}>{signedPct(ret(r.pnl, r.invested))}</Pill> },
+        { head: 'NAV date', render: (r) => fmtDate(r.navDate) },
       ],
       card: (r) => ({
         // The fund's name already says its AMC and type; the holder only where two people hold the same fund.
@@ -252,14 +207,14 @@ export function buildViews(model: Model): View[] {
       edit: editRow('equity'),
       reorder: 'equity',
       columns: [
-        { head: 'Account', name: true, render: (r) => <>{text(r.account)}<div className="sub2">{text(r.details)}</div></>, sort: byText((r) => r.account) },
-        { head: 'Cur.', render: (r) => text(r.currency || 'INR'), sort: byText((r) => r.currency || 'INR') },
+        { head: 'Account', name: true, render: (r) => <>{text(r.account)}<div className="sub2">{text(r.details)}</div></> },
+        { head: 'Cur.', render: (r) => text(r.currency || 'INR') },
         { head: 'Current (local)', num: true, render: (r) => (isNum(r.currentLocal) ? num(r.currentLocal, 0) : '—') },
-        { head: 'Invested (INR)', num: true, render: (r) => inr(r.investedInr), sort: byNum((r) => r.investedInr) },
-        { head: 'Current (INR)', num: true, render: (r) => inr(r.currentInr), className: () => 'strong', sort: byNum((r) => r.currentInr) },
-        { head: 'P&L', num: true, render: (r) => signedInr(r.pnl), className: (r) => tone(r.pnl), sort: byNum((r) => r.pnl) },
-        { head: 'Return', num: true, render: (r) => <Pill tone={tone(r.pnl)}>{signedPct(ret(r.pnl, r.investedInr))}</Pill>, sort: byNum((r) => ret(r.pnl, r.investedInr)) },
-        { head: 'Priced', render: (r) => fmtDate(r.navDate), sort: byDate((r) => r.navDate) },
+        { head: 'Invested (INR)', num: true, render: (r) => inr(r.investedInr) },
+        { head: 'Current (INR)', num: true, render: (r) => inr(r.currentInr), className: () => 'strong' },
+        { head: 'P&L', num: true, render: (r) => signedInr(r.pnl), className: (r) => tone(r.pnl) },
+        { head: 'Return', num: true, render: (r) => <Pill tone={tone(r.pnl)}>{signedPct(ret(r.pnl, r.investedInr))}</Pill> },
+        { head: 'Priced', render: (r) => fmtDate(r.navDate) },
       ],
       card: (r) => ({
         title: text(r.account), value: inr(r.currentInr), sub: text(r.details || r.currency || 'INR'),
@@ -433,14 +388,13 @@ export function buildViews(model: Model): View[] {
       edit: (r) => ({ kind: 'row', id: `jewels:${i}`, key: r._key }),
       recs: s.rows as unknown as Row[], total: `${num(s.grams)} g`, count: false,
       columns: [
-        { head: 'Bought', render: when, sort: byDate((r) => r.date) },
-        { head: 'Item', name: true, render: item, sort: byText(item) },
-        { head: 'Grams', num: true, render: (r) => num(r.grams, 3), className: () => 'strong', sort: byNum((r) => r.grams) },
-        { head: 'Sovereigns', num: true, render: sov, sort: byNum((r) => r.grams) },
-        // Paid is in more than one currency, so it doesn't sort
+        { head: 'Bought', render: when },
+        { head: 'Item', name: true, render: item },
+        { head: 'Grams', num: true, render: (r) => num(r.grams, 3), className: () => 'strong' },
+        { head: 'Sovereigns', num: true, render: sov },
         { head: 'Paid', num: true, render: paid },
-        { head: 'Shop', render: (r) => text(r.shop), sort: byText((r) => r.shop) },
-        { head: 'Kept at', render: (r) => text(r.location), sort: byText((r) => r.location) },
+        { head: 'Shop', render: (r) => text(r.shop) },
+        { head: 'Kept at', render: (r) => text(r.location) },
       ],
       card: (r) => ({
         // Its sovereigns and where it's kept follow the name, in the small type of the line below;
@@ -625,13 +579,13 @@ function brokerView(model: Model, feed: BrokerFeed | null, id: 'etoro' | 'ibkr',
     // The account in its own currency, as the broker shows it; the header total is in rupees
     lead: <>{investedBar(investedLocal, totalLocal, money, signed)}{id === 'ibkr' && costsLine(model, investedLocal)}</>,
     columns: [
-      { head: 'Holding', name: true, render: (r) => <>{text(r.symbol)}<div className="sub2">{String(r.name ?? '')}</div></>, sort: byText((r) => r.symbol) },
-      { head: 'Type', render: (r) => text(r.type), sort: byText((r) => r.type) },
+      { head: 'Holding', name: true, render: (r) => <>{text(r.symbol)}<div className="sub2">{String(r.name ?? '')}</div></> },
+      { head: 'Type', render: (r) => text(r.type) },
       { head: 'Units', num: true, render: (r) => units(r) || '—' },
-      { head: `Invested (${sym})`, num: true, render: (r) => money(r.invested), sort: byNum((r) => r.invested) },
-      { head: `Value (${sym})`, num: true, render: (r) => money(r.value), className: () => 'strong', sort: byNum((r) => r.value) },
-      { head: `P&L (${sym})`, num: true, render: (r) => (r.pnl ? signed(r.pnl) : '—'), className: (r) => tone(r.pnl), sort: byNum((r) => r.pnl || null) },
-      { head: 'Return', num: true, render: (r) => (r.pnl ? <Pill tone={tone(r.pnl)}>{signedPct(ret(r.pnl, r.invested))}</Pill> : '—'), sort: byNum((r) => (r.pnl ? ret(r.pnl, r.invested) : null)) },
+      { head: `Invested (${sym})`, num: true, render: (r) => money(r.invested) },
+      { head: `Value (${sym})`, num: true, render: (r) => money(r.value), className: () => 'strong' },
+      { head: `P&L (${sym})`, num: true, render: (r) => (r.pnl ? signed(r.pnl) : '—'), className: (r) => tone(r.pnl) },
+      { head: 'Return', num: true, render: (r) => (r.pnl ? <Pill tone={tone(r.pnl)}>{signedPct(ret(r.pnl, r.invested))}</Pill> : '—') },
     ],
     card: (r) => ({
       title: text(r.symbol), value: money(r.value), sub: join(r.name, units(r) && `${units(r)} units`),
