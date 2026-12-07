@@ -11,7 +11,7 @@ import { ToastCard } from '../src/components/Toast';
 import { Holdings } from '../src/components/dashboard/Holdings';
 import { Positions } from '../src/components/dashboard/Positions';
 import { RatesInputs } from '../src/components/dashboard/RatesInputs';
-import { buildViews, holdersIn, jewelleryByLocation, rowsFor } from '../src/components/dashboard/holdingViews';
+import { buildViews, dirLabel, holdersIn, jewelleryByLocation, matches, nextSort, rowsFor, sortRows } from '../src/components/dashboard/holdingViews';
 import { Summary } from '../src/components/dashboard/Summary';
 import { GoldValuation } from '../src/components/dashboard/GoldValuation';
 import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
@@ -22,6 +22,7 @@ import { axisTicks } from '../src/components/charts/PriceChart';
 import { sheetUrl } from '../src/lib/sheets';
 import { makeLinker } from '../src/lib/links';
 import { loadAll } from '../src/lib/writer';
+import type { Row } from '../src/lib/model';
 import { withNpsSchemes, withoutNpsSchemes } from './layouts';
 
 const FIX = new URL('../demo/fixture.json', import.meta.url);
@@ -271,4 +272,35 @@ test('chart axes read in K, L or Cr at any size, and hide with the balances', ()
   assert.deepEqual(axisTicks(0, 1.2e7, 3e6).ticks.map(moneyTick), ['0', '50 L', '1 Cr']);
   assert.deepEqual(axisTicks(0, 6.36e6, 1.59e6).ticks.map(moneyTick), ['0', '20 L', '40 L', '60 L']);
   for (const s of ['50K', '−2 L', '1.5 Cr']) assert.equal(maskText(s).includes('•'), true, s);
+});
+
+test('holdings sort on screen only: blanks last, ties in sheet order, headers cycle back to the sheet', () => {
+  type R = { _key: string; v: number | string | null; name: string };
+  const rows: R[] = [
+    { _key: 'a', v: 5, name: 'Fund A' }, { _key: 'b', v: null, name: 'Fund B' }, { _key: 'c', v: 9, name: 'Fund C' },
+    { _key: 'd', v: 5, name: 'Fund D' }, { _key: 'e', v: -2, name: 'fund e' },
+  ];
+  const num = { kind: 'number' as const, key: (r: R) => (typeof r.v === 'number' ? r.v : null) };
+  const keys = (xs: R[]) => xs.map((r) => r._key).join('');
+  assert.equal(keys(sortRows(rows, num, -1)), 'cadeb');
+  assert.equal(keys(sortRows(rows, num, 1)), 'eadcb');
+  assert.equal(keys(rows), 'abcde', 'the list itself is left alone');
+  const text = { kind: 'text' as const, key: (r: R) => r.name };
+  assert.equal(keys(sortRows(rows, text, -1)), 'edcba', 'case is ignored');
+
+  // Amounts start high to low, dates oldest first (stale prices on top), names A to Z
+  let s = nextSort(null, { head: 'P&L', sort: num as never });
+  assert.deepEqual(s, { head: 'P&L', dir: -1 });
+  s = nextSort(s, { head: 'P&L', sort: num as never });
+  assert.deepEqual(s, { head: 'P&L', dir: 1 });
+  assert.equal(nextSort(s, { head: 'P&L', sort: num as never }), null);
+  assert.deepEqual(nextSort(s, { head: 'NAV date', sort: { kind: 'date', key: () => null } }), { head: 'NAV date', dir: 1 });
+  assert.equal(dirLabel({ kind: 'date', key: () => null }, 1), 'oldest first');
+  assert.equal(dirLabel(num as never, -1), 'high to low');
+});
+
+test('holdings search matches a row\'s text, not its keys or amounts', () => {
+  const r = { _key: 'Example Fund', fund: 'Example Flexi Cap', holder: 'Holder One', current: 12345 } as unknown as Row;
+  assert.ok(matches(r, 'flexi') && matches(r, ' HOLDER ') && matches(r, ''));
+  assert.ok(!matches(r, '12345') && !matches(r, 'example fund'));
 });

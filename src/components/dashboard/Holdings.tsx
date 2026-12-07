@@ -1,11 +1,17 @@
-import { IconArrowsSort, IconCheck, IconChevronRight, IconMenu2, IconPlus } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowUp, IconArrowsSort, IconCheck, IconChevronRight, IconMenu2, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { inr, isNum, n0 } from '../../lib/format';
 import type { ViewId } from '../../lib/links';
 import type { Ledger, Model, Row } from '../../lib/model';
 import { Amount, BTN, BTN_GHOST, BTN_PRIMARY, Card, DeleteButton, EditButton, GROUP_SLOT, PANEL, Pill, cx, slotColor, tint, type OnEdit } from '../ui';
 import { GoldValuation } from './GoldValuation';
-import { GROUP_ORDER, JEWELLERY_GROUP, buildViews, groupInr, groupNote, holdersIn, jewelleryByLocation, rowsFor, type Breakdown, type View } from './holdingViews';
+import {
+  GROUP_ORDER, JEWELLERY_GROUP, buildViews, dirLabel, firstDir, groupInr, groupNote, holdersIn, jewelleryByLocation, matches, nextSort, rowsFor, sortRows,
+  type Breakdown, type Column, type Sort, type SortDir, type View,
+} from './holdingViews';
+
+/** Sections longer than this get a search box */
+const SEARCH_FROM = 9;
 
 interface Props {
   model: Model;
@@ -243,7 +249,23 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
   const names = useMemo(() => holdersIn(v), [v]);
   // A holder whose last row was just deleted is no longer a choice
   const picked = who !== null && names.includes(who) ? who : null;
-  const recs = rowsFor(v, picked);
+
+  // Sorting and searching change what's on screen only; the sheet keeps its order
+  const [sort, setSort] = useState<{ head: string; dir: SortDir } | null>(null);
+  const [query, setQuery] = useState('');
+  const sortable = v.columns.filter((c): c is Column<Row> & { sort: Sort<Row> } => !!c.sort);
+  const sortCol = sort && sortable.find((c) => c.head === sort.head);
+  const searchable = v.recs.length >= SEARCH_FROM;
+  const recs = useMemo(() => {
+    const rows = rowsFor(v, picked).filter((r) => !searchable || matches(r, query));
+    return sortCol && sort ? sortRows(rows, sortCol.sort, sort.dir) : rows;
+  }, [v, picked, searchable, query, sortCol, sort]);
+  const narrowed = picked !== null || (searchable && query.trim() !== '');
+  const tally = narrowed && (
+    <span className="ml-auto text-xs text-ink-3 tabular-nums">
+      {recs.length} of {v.recs.length}{v.holders && <> · <b className="font-semibold text-ink">{v.holders.total(recs)}</b></>}
+    </span>
+  );
 
   // Arranging: the rows in the order being chosen, until it's written (the rows then come back in it) or cancelled
   const [order, setOrder] = useState<string[] | null>(null);
@@ -288,17 +310,40 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
               {h ?? 'All'}
             </button>
           ))}
-          {picked && (
-            <span className="ml-auto text-xs text-ink-3 tabular-nums">
-              {recs.length} of {v.recs.length} · <b className="font-semibold text-ink">{v.holders.total(recs)}</b>
-            </span>
-          )}
-          {!picked && arrange}
+          {tally}
+          {!narrowed && arrange}
         </div>
       )}
-      {canArrange && !(names.length > 1 && v.holders) && <div className="mb-1 flex pt-1">{arrange}</div>}
+      {/* Search, the phone's sort menu (wide screens sort from the column headers), and Arrange when the holder row doesn't have it */}
+      {(searchable || sortable.length > 0 || (canArrange && !(names.length > 1 && v.holders))) && (
+        <div className={cx('mb-1 flex items-center gap-2 pt-1', !searchable && !(canArrange && !(names.length > 1 && v.holders)) && 'md:hidden')}>
+          {searchable && (
+            <label className="relative flex min-w-0 max-w-64 flex-1 items-center">
+              <IconSearch size={14} stroke={1.75} className="pointer-events-none absolute left-2 text-ink-3" aria-hidden="true" />
+              <input
+                type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label={`Search ${v.name}`}
+                className="w-full rounded-md border border-line bg-surface py-1 pl-7 pr-2 text-[13px] placeholder:text-ink-3 focus:border-accent focus:outline-none"
+              />
+            </label>
+          )}
+          {sortable.length > 0 && (
+            <select
+              aria-label={`Sort ${v.name}`} value={sort ? `${sort.head}|${sort.dir}` : ''}
+              onChange={(e) => { const [head, dir] = e.target.value.split('|'); setSort(head ? { head, dir: Number(dir) as SortDir } : null); }}
+              className={cx('min-w-0 cursor-pointer rounded-md border border-line bg-surface px-1.5 py-1 text-xs md:hidden', sort ? 'text-ink' : 'text-ink-3', !searchable && 'max-w-[60%]')}
+            >
+              <option value="">Sheet order</option>
+              {sortable.flatMap((c) => [firstDir(c.sort), -firstDir(c.sort) as SortDir].map((d) => (
+                <option key={`${c.head}|${d}`} value={`${c.head}|${d}`}>{`${c.head}: ${dirLabel(c.sort, d)}`}</option>
+              )))}
+            </select>
+          )}
+          {!(names.length > 1 && v.holders) && (tally || (canArrange && arrange))}
+        </div>
+      )}
 
       {/* phones: one card per record */}
+      {recs.length === 0 && narrowed && <p className="py-3 text-center text-[13px] text-ink-3">Nothing here matches “{query.trim()}”.</p>}
       <div className="md:hidden">
         {recs.map((r: Row) => {
           const c = v.card(r);
@@ -341,7 +386,23 @@ function Section({ view: v, canEdit, onEdit }: { view: View; canEdit: boolean; o
         <table className="tbl striped">
           <thead>
             <tr>
-              {v.columns.map((col) => <th key={col.head} className={col.num ? 'num' : undefined}>{col.head}</th>)}
+              {v.columns.map((col) => {
+                if (!col.sort) return <th key={col.head} className={col.num ? 'num' : undefined}>{col.head}</th>;
+                const dir = sort?.head === col.head ? sort.dir : null;
+                const Arrow = dir === 1 ? IconArrowUp : IconArrowDown;
+                return (
+                  <th key={col.head} className={col.num ? 'num' : undefined} aria-sort={dir === null ? 'none' : dir === 1 ? 'ascending' : 'descending'}>
+                    <button
+                      type="button" title={dir === null ? `Sort by ${col.head}` : undefined}
+                      onClick={() => setSort(nextSort(sort, { head: col.head, sort: col.sort as Sort<never> }))}
+                      className={cx('inline-flex cursor-pointer items-center gap-0.5 uppercase hover:text-ink', dir !== null && 'text-ink', col.num && 'flex-row-reverse')}
+                    >
+                      {col.head}
+                      <Arrow size={12} stroke={2} aria-hidden="true" className={dir === null ? 'invisible' : undefined} />
+                    </button>
+                  </th>
+                );
+              })}
               {acts && <th />}
             </tr>
           </thead>
