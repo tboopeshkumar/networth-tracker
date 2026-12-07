@@ -10,8 +10,7 @@ import { execute, loadAll, type Loaded, type Plan } from '../lib/writer';
 export type Phase = 'booting' | 'setup' | 'signin' | 'pick' | 'loading' | 'ready';
 
 export interface Identity { email: string; canEdit: boolean }
-/** `syncedAt`: when the data was last read from the sheet, in ms */
-export interface Session { backend: SheetsBackend; loaded: Loaded; syncedAt: number }
+export interface Session { backend: SheetsBackend; loaded: Loaded }
 
 type Toast = (message: string, kind?: 'ok' | 'err' | 'info') => void;
 
@@ -48,7 +47,7 @@ export function useSession(toast: Toast) {
     setPhase('loading');
     try {
       const loaded = await loadAll(backend);
-      setSession({ backend, loaded, syncedAt: Date.now() });
+      setSession({ backend, loaded });
       setPhase('ready');
     } catch (e) {
       if (e instanceof AccessError) {
@@ -148,7 +147,7 @@ export function useSession(toast: Toast) {
     if (!DEMO && !getToken()) { lock(EXPIRED); return false; }
     try {
       const loaded = await loadAll(session.backend);
-      setSession({ ...session, loaded, syncedAt: Date.now() });
+      setSession({ ...session, loaded });
       return true;
     } catch (e) {
       fail(e);
@@ -162,7 +161,7 @@ export function useSession(toast: Toast) {
     await execute(session.backend, plan);
     const loaded = await loadAll(session.backend);
     // No toast: the dialog that wrote it shows the confirmation itself
-    setSession((s) => (s ? { ...s, loaded, syncedAt: Date.now() } : s));
+    setSession((s) => (s ? { ...s, loaded } : s));
   }, [session]);
 
   const switchSheet = useCallback(() => {

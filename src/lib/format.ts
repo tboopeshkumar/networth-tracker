@@ -91,14 +91,6 @@ export function todaySerial(): number {
   return dateToSerial(new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())));
 }
 
-/** "Synced 9:44 pm" in the viewer's own time, with the day when it wasn't today. */
-export function syncedLabel(at: number, now = Date.now()): string {
-  const d = new Date(at);
-  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-  if (d.toDateString() === new Date(now).toDateString()) return `Synced ${time}`;
-  return `Synced ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${time}`;
-}
-
 /* ---------- A1 notation ---------- */
 
 export function colLetter(idx: number): string {

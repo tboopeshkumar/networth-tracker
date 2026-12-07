@@ -258,7 +258,7 @@ tools/                       fixture builder, git hooks
 
 ## Automations inside the sheet
 
-These run in Google Sheets itself, not in the app. To get there from the app, open ⋯ → *Open in Google Sheets*. The header shows when the app last read the sheet (*Synced 9:44 pm*), so after changing something in the sheet, tap Refresh to bring it in.
+These run in Google Sheets itself, not in the app. To get there from the app, open ⋯ → *Open in Google Sheets*. After changing something there, tap Refresh in the app to bring it in.
 
 **No feed ever wipes a value.** A price the source doesn't have on a given day keeps its previous value and date, an implausible jump is held back, and a broker statement that has lost every holding is refused. Each feed records how its last run went in a `Feed Status` tab (OK, Warning or Error, with the reason), and the app shows anything other than OK under *Worth a look*, along with any holding that has units but no price. The shared helpers for this live in `NavFeed.gs`, so paste it again whenever you update any of the other scripts.
 

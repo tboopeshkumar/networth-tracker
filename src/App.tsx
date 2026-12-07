@@ -52,7 +52,6 @@ export function App() {
         sheetTitle={session?.backend.title}
         // The demo's fixture has no spreadsheet to open
         sheetUrl={session && !DEMO ? sheetUrl(session.backend.id) : undefined}
-        syncedAt={session?.syncedAt}
         email={s.identity?.email}
         canEdit={canEdit}
         demo={DEMO}
