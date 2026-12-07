@@ -40,7 +40,9 @@ export function PriceMovements({ model }: { model: Model }) {
 
   const goldOn = new Map(gold.map((p) => [p.day, p.value]));
   const aedOn = new Map(aed.map((p) => [p.day, p.value]));
+  // Market prices, not holdings: they stay visible when balances are hidden
   return (
+    <div data-public className="contents">
     <Card title="Price movements">
       <div className="grid gap-6 md:grid-cols-2">
         {aed.length > 1 && (
@@ -80,5 +82,6 @@ export function PriceMovements({ model }: { model: Model }) {
         </div>
       </details>
     </Card>
+    </div>
   );
 }

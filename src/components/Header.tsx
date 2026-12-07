@@ -1,5 +1,6 @@
-import { IconCheck, IconDots, IconMoon, IconRefresh, IconReload, IconSun } from '@tabler/icons-react';
+import { IconCheck, IconDots, IconEye, IconEyeOff, IconMoon, IconRefresh, IconReload, IconSun } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
+import { usePrivacy } from '../hooks/usePrivacy';
 import { useTheme } from '../hooks/useTheme';
 import { BUILT, VERSION, reloadApp } from '../hooks/useUpdateCheck';
 import { Logo } from './Logo';
@@ -83,6 +84,8 @@ export function Header({ sheetTitle, email, canEdit, showActions, demo, updateRe
   const account = demo ? 'demo mode' : email;
   const { theme, chosen, choose } = useTheme();
   const next = theme === 'dark' ? 'light' : 'dark';
+  const privacy = usePrivacy();
+  const eye = privacy.hidden ? 'Show balances' : 'Hide balances';
 
   return (
     <header className="safe-bar sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-page/85 pb-2.5 backdrop-blur-md">
@@ -110,6 +113,12 @@ export function Header({ sheetTitle, email, canEdit, showActions, demo, updateRe
           >
             <IconReload size={16} stroke={1.75} aria-hidden="true" />
             {updateReady && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-page bg-accent" aria-hidden="true" />}
+          </button>
+        )}
+        {/* Blurs every amount, for a phone in public or a shared screen; tap one figure to see just that */}
+        {showActions && (
+          <button type="button" className={cx(BTN.replace('px-3', 'px-2'), privacy.hidden && 'text-accent')} title={eye} aria-label={eye} aria-pressed={privacy.hidden} onClick={privacy.toggle}>
+            {privacy.hidden ? <IconEyeOff size={16} stroke={1.75} aria-hidden="true" /> : <IconEye size={16} stroke={1.75} aria-hidden="true" />}
           </button>
         )}
         {/* Always there, so the sign-in screen can switch too */}

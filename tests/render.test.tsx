@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { test } from 'vitest';
 
 import { PickScreen } from '../src/components/Screens';
+import { MONEY } from '../src/hooks/usePrivacy';
 import { ToastCard } from '../src/components/Toast';
 import { Holdings } from '../src/components/dashboard/Holdings';
 import { Positions } from '../src/components/dashboard/Positions';
@@ -190,4 +191,19 @@ test('with NPS scheme holdings, contributions are edited in the NPS section, not
   // Without the scheme table, the tiles stay: there's nowhere else to edit them
   const plain = (await loadAll(new DemoSheets(withoutNpsSchemes(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture)))).model;
   assert.ok(renderToStaticMarkup(<RatesInputs model={plain} canEdit onEdit={() => {}} />).includes('NPS contributions'));
+});
+
+test('hiding balances: amounts are recognised in every form the app prints them, rates and plain numbers are not', () => {
+  for (const s of ['₹5,000', '-₹72,667', '+₹8.45 L', '−$120', '$1,234', 'AED 9,500', 'AED −40', 'USD 12', '8.5 Cr', '12 L', '120 AED'])
+    assert.ok(MONEY.test(s), s);
+  for (const s of ['58.0%', '25.3212', '12.345 g', '3 s', 'AED → INR', 'AED / g', 'Nov \'26', 'Liquid', '16 lines'])
+    assert.ok(!MONEY.test(s), s);
+});
+
+test('hiding balances: market rates are kept visible, holdings are not', async () => {
+  if (!existsSync(FIX)) return;
+  const { model } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
+  const open = renderToStaticMarkup(<RatesInputs model={model} canEdit onEdit={() => {}} />);
+  if (model.cells.fxAedInr) assert.ok(/data-public=""[^>]*>(?:(?!data-public)[^])*?AED → INR/.test(open), 'the exchange rate stays visible');
+  if (model.cells.npsInvested && !model.rows.nps.length) assert.ok(!/data-public=""[^>]*>(?:(?!<\/div><\/div>)[^])*?NPS contributions/.test(open), 'NPS stays hidden');
 });

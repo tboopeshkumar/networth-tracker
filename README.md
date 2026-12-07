@@ -34,6 +34,8 @@ Also:
 
 **Everything in `VITE_*` is public.** Vite copies those values into the JavaScript it publishes, so treat the whole file as readable by anyone who opens the site — including the configured email addresses. That's safe for what's there: browser apps use no client secret, Google only accepts sign-ins from the *Authorized JavaScript origins* you register, the API key is restricted to your site and the Picker API, and the email lists decide nothing about who can reach your data.
 
+**Hide balances** (the eye in the header) is for looking at the app in public or while sharing your screen. It blurs every amount and the tooltips that would show one, but leaves percentages, exchange rates and market prices readable. Tap a single figure to see just that one; the eye shows them all again. The setting is remembered on the device, so the app opens with balances hidden if you left it that way. It only changes what's drawn on screen: an exported PDF still carries the figures.
+
 **The honest limit:** the app is only as safe as your Google account and your unlocked devices, so use 2-step verification.
 
 **Revoke access anytime:** in the app, open ⋯ → *Revoke Google access*, or visit [myaccount.google.com/connections](https://myaccount.google.com/connections).

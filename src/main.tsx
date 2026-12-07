@@ -2,10 +2,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ToastProvider } from './components/Toast';
+import { applyStoredPrivacy } from './hooks/usePrivacy';
 import { applyStoredTheme } from './hooks/useTheme';
 import './styles/app.css';
 
 applyStoredTheme();
+applyStoredPrivacy();
 
 // Keeps the app's files on the device, so opening it is instant (sw/service-worker.js).
 // Production only: the dev server serves changing, unhashed files.
