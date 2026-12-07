@@ -16,7 +16,9 @@ import { Summary } from '../src/components/dashboard/Summary';
 import { GoldValuation } from '../src/components/dashboard/GoldValuation';
 import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
 import { DemoSheets, type Fixture } from '../src/lib/demoSheets';
-import { n0, num, pct } from '../src/lib/format';
+import { isoToSerial, moneyTick, n0, num, pct } from '../src/lib/format';
+import { inRange, rangesFor } from '../src/components/charts/range';
+import { axisTicks } from '../src/components/charts/PriceChart';
 import { sheetUrl } from '../src/lib/sheets';
 import { makeLinker } from '../src/lib/links';
 import { loadAll } from '../src/lib/writer';
@@ -248,4 +250,25 @@ test('the header links to the sheet', async () => {
   } finally {
     if (!had) delete g.window;
   }
+});
+
+test('monthly charts: ranges count back from the newest month, and only those shorter than the history are offered', () => {
+  // Month-ends from Jan 2022 to Dec 2026: five years
+  const rows = Array.from({ length: 60 }, (_, i) => ({ month: isoToSerial(`${2022 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`) }));
+  assert.deepEqual(rangesFor(rows), ['6M', '1Y', '3Y', 'All']);
+  assert.equal(inRange(rows, '6M').length, 7, 'a line starts from the month the range begins on');
+  assert.equal(inRange(rows, '6M', 'after').length, 6, 'six months of change are six bars');
+  assert.equal(inRange(rows, '1Y', 'after').length, 12);
+  assert.equal(inRange(rows, '3Y', 'after').length, 36);
+  assert.equal(inRange(rows, 'All').length, 60);
+  assert.deepEqual(rangesFor(rows.slice(-10)), ['6M', 'All']);
+  assert.deepEqual(rangesFor(rows.slice(-1)), ['All']);
+});
+
+test('chart axes read in K, L or Cr at any size, and hide with the balances', () => {
+  assert.deepEqual([0, 50_000, 4.5e5, 1e7, 1.5e7, -2e5].map(moneyTick), ['0', '50K', '4.5 L', '1 Cr', '1.5 Cr', '−2 L']);
+  // Under ₹2 Cr the axis still gets several round steps, not just 0 and 2 Cr
+  assert.deepEqual(axisTicks(0, 1.2e7, 3e6).ticks.map(moneyTick), ['0', '50 L', '1 Cr']);
+  assert.deepEqual(axisTicks(0, 6.36e6, 1.59e6).ticks.map(moneyTick), ['0', '20 L', '40 L', '60 L']);
+  for (const s of ['50K', '−2 L', '1.5 Cr']) assert.equal(maskText(s).includes('•'), true, s);
 });

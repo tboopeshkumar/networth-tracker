@@ -3,6 +3,7 @@ import { makeLinker, type ViewId } from '../../lib/links';
 import type { Loaded } from '../../lib/writer';
 import { ChangeChart } from '../charts/ChangeChart';
 import { TrendChart } from '../charts/TrendChart';
+import { initialRange, rangesFor, rememberRange, type Range } from '../charts/range';
 import { IconPlus } from '@tabler/icons-react';
 import { BTN, Card, type OnEdit } from '../ui';
 import { Allocation } from './Allocation';
@@ -25,6 +26,11 @@ interface Props {
 export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
   const linkOf = useMemo(() => makeLinker(model), [model]);
   const trend = model.rows.trend;
+  // One range for both monthly charts, so their months line up; remembered on the device
+  const ranges = useMemo(() => rangesFor(trend), [trend]);
+  const [chosenRange, setChosenRange] = useState<Range>(() => initialRange(trend));
+  const range = ranges.includes(chosenRange) ? chosenRange : 'All';
+  const onRange = useCallback((r: Range) => { setChosenRange(r); rememberRange(r); }, []);
 
   // Holdings sections start closed; which are open survives edits and refreshes
   const [open, setOpen] = useState<ReadonlySet<ViewId>>(() => new Set());
@@ -79,13 +85,13 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
 
       <Card
         title="Net worth over time"
-        sub={`${trend.length} recorded months · ringed points carry a note`}
+        sub={`${trend.length} recorded months · tap a month to see it, ringed ones carry a note`}
         action={canEdit && <button type="button" className={BTN} onClick={() => onEdit({ kind: 'add', id: 'trend' })}><IconPlus size={14} stroke={2} aria-hidden="true" />Snapshot</button>}
       >
-        <TrendChart series={trend} />
+        <TrendChart series={trend} range={range} ranges={ranges} onRange={onRange} />
       </Card>
       <Card title="Month-on-month change" sub="Recorded saving or drawdown between entries">
-        <ChangeChart series={trend} />
+        <ChangeChart series={trend} range={range} ranges={ranges} onRange={onRange} />
       </Card>
       {/* How much of each month's income was saved */}
       <SavingVsIncome model={model} />

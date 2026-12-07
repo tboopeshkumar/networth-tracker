@@ -18,14 +18,14 @@ const DOTS = '•••••';
 
 /**
  * An amount of money in an element's own text: ₹ or $ before digits, AED/USD/INR
- * next to them, or the Cr and L of the charts' axes (8.5 Cr, 12 L).
+ * next to them, or the Cr, L and K of the charts' axes (8.5 Cr, 12 L, 50K).
  */
-export const MONEY = /[₹$]\s?\d|\b(?:AED|USD|INR)\s?[−-]?\d|\d\s?(?:AED|USD|INR|Cr|L)\b/;
+export const MONEY = /[₹$]\s?\d|\b(?:AED|USD|INR)\s?[−-]?\d|\d\s?(?:AED|USD|INR|Cr|L|K)\b/;
 
 const NUMBER = String.raw`\d[\d,.]*`;
 const BARE = new RegExp(String.raw`^(\s*[−+-]?)${NUMBER}(\s*)$`);
 const CURRENCY_BEFORE = /(?:[₹$]|AED|USD|INR)\s*$/;
-const UNIT_AFTER = /^\s*(?:AED|USD|INR|Cr|L)\b/;
+const UNIT_AFTER = /^\s*(?:AED|USD|INR|Cr|L|K)\b/;
 
 /**
  * The text with every amount swapped for dots, signs and currency kept:
@@ -39,7 +39,7 @@ export function maskText(s: string, before = '', after = ''): string {
     .replace(new RegExp(String.raw`([₹$])\s?${NUMBER}(?:\s?(?:Cr|L)\b)?`, 'g'), `$1${DOTS}`)
     .replace(new RegExp(String.raw`\b(AED|USD|INR)(\s?)([−-]?)${NUMBER}`, 'g'), `$1$2$3${DOTS}`)
     .replace(new RegExp(String.raw`${NUMBER}(\s?)(AED|USD|INR)\b`, 'g'), `${DOTS}$1$2`)
-    .replace(new RegExp(String.raw`${NUMBER}\s?(?:Cr|L)\b`, 'g'), DOTS);
+    .replace(new RegExp(String.raw`${NUMBER}\s?(?:Cr|L|K)\b`, 'g'), DOTS);
 }
 
 function stored(): boolean {

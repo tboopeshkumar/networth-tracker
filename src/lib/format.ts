@@ -21,6 +21,18 @@ export function cr(n: unknown): string {
   return `${sign}₹${Math.round(a).toLocaleString('en-IN')}`;
 }
 
+/** A chart axis label in rupees, without the ₹: 0, 50K, 4.5 L, 1.5 Cr. */
+export function moneyTick(v: number): string {
+  if (v === 0) return '0';
+  const a = Math.abs(v);
+  const s = v < 0 ? '−' : '';
+  const f = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  if (a >= 1e7) return `${s}${f(a / 1e7)} Cr`;
+  if (a >= 1e5) return `${s}${f(a / 1e5)} L`;
+  if (a >= 1e3) return `${s}${f(a / 1e3)}K`;
+  return `${s}${f(a)}`;
+}
+
 /** Full Indian form: ₹8,31,37,403 */
 export const inr = (n: unknown): string => (isNum(n) ? `₹${Math.round(n).toLocaleString('en-IN')}` : '—');
 
