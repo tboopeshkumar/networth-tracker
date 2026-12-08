@@ -1134,3 +1134,19 @@ withFixture('linking a family loan to its ledger writes a formula to the right c
   const { data } = await loadAll(demo);
   assert.equal(data.formulas.Receivables[rec._row][model.tables.familyLoans!.cols.balance], `=${L.balanceRef}`);
 });
+
+test('a ledger\'s Interest Note column is labelled plain Note in its add form, unless it also keeps a Note column', async () => {
+  if (!existsSync(FIX)) return;
+  const { model, data } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
+  let seen = 0;
+  for (const sheet of Object.keys(model.ledgers)) {
+    const def = editorFor(model, data, { kind: 'add', id: `ledger:${sheet}` });
+    const interest = def.fields.find((f) => f.name === 'interest');
+    if (!interest) continue;
+    seen++;
+    const hasNote = def.fields.some((f) => f.name === 'note');
+    assert.equal(interest.label, hasNote ? 'Interest Note' : 'Note');
+    assert.equal(def.fields.filter((f) => f.label === 'Note').length, 1, 'never two fields called Note');
+  }
+  assert.ok(seen > 0 || Object.keys(model.ledgers).length === 0);
+});
