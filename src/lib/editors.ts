@@ -12,7 +12,7 @@ import {
   type CellRefLike, type CellValue, type Change, type Edit, type ExecContext, type Plan, type SetOp,
 } from './writer';
 
-export type FieldType = 'money' | 'number' | 'date' | 'text' | 'select';
+export type FieldType = 'money' | 'number' | 'date' | 'text' | 'select' | 'check';
 
 export interface Field {
   name: string;
@@ -27,6 +27,8 @@ export interface Field {
   options?: [string, string][];
   /** only show while the "mode" select has this value */
   showIf?: string;
+  /** only show while this tickbox is ticked; unticked, the field counts as empty */
+  shownBy?: string;
   /** typing in this field moves that date field to today */
   bumps?: string;
   aed?: boolean;
@@ -123,10 +125,27 @@ function navFed(model: Model, data: SheetData, rec: Row): boolean {
   return t.cols.units !== undefined && isFormula(data.formulas[t.spec.tab]?.[rec._row]?.[t.cols.current]);
 }
 
-/** "Closed on", where the table has a Closed column: empty while open, emptied to reopen. */
+/** A tickbox: '1' ticked, '' not. Not a column of its own; it shows or hides other fields. */
+const check = (name: string, label: string, ticked: boolean, extra: Partial<Field> = {}): Field => ({ name, label, type: 'check', value: ticked ? '1' : '', ...extra });
+
+const isSet = (v: unknown) => v !== '' && v !== null && v !== undefined;
+
+/** What a field's input amounts to: nothing while the tickbox that shows it is unticked. */
+export const fieldRaw = (f: Field, vals: Values) => (f.shownBy && vals[f.shownBy] !== '1' ? '' : vals[f.name]);
+
+/**
+ * "Closed on", where the table has a Closed column, behind a "closed" tickbox so it
+ * isn't filled in by accident. Ticking it offers today; unticking reopens.
+ */
 function closedField(tbl: { cols: Record<string, number> }, rec: Row, what: 'card' | 'account'): Field[] {
   if (tbl.cols.closed === undefined) return [];
-  return [date('closed', 'Closed on', rec.closed, { clearable: true, formatDate: true, hint: `Leave empty while the ${what} is open; empty it to reopen one.` })];
+  const closed = isSet(rec.closed);
+  return [
+    check('isClosed', what === 'card' ? 'Card closed' : 'Account closed', closed),
+    date('closed', 'Closed on', closed ? rec.closed : todaySerial(), {
+      clearable: true, formatDate: true, shownBy: 'isClosed', hint: `Untick to reopen the ${what}.`,
+    }),
+  ];
 }
 
 function rowEditor(model: Model, data: SheetData, id: EditableRow, rec: Row | undefined): EditorDef {
@@ -221,7 +240,8 @@ function rowEditor(model: Model, data: SheetData, id: EditableRow, rec: Row | un
       const edits: Record<string, Edit> = {};
       const warn: string[] = [];
       for (const f of fields) {
-        const v = cellValue(f, vals[f.name]);
+        if (f.type === 'check') continue;
+        const v = cellValue(f, fieldRaw(f, vals));
         const was = rec[f.name];
         if (!v) {
           // An emptied clearable field (a card reopened) clears its cell
@@ -460,7 +480,8 @@ function jewelEditor(model: Model, data: SheetData, id: JewelId, rec: Row | unde
       const edits: Record<string, Edit> = {};
       const warn: string[] = [];
       for (const f of fields) {
-        const v = cellValue(f, vals[f.name]);
+        if (f.type === 'check') continue;
+        const v = cellValue(f, fieldRaw(f, vals));
         const was = rec[f.name];
         if (!v) {
           // An emptied optional field clears its cell

@@ -460,8 +460,8 @@ withFixture('a closed card is greyed, listed last, left out of the total, and ca
   assert.equal(model.tables.cards!.cols.closed, 3, '"Closed On" is read as the closed date');
   const a = model.rows.cards.find((r) => r.card === 'Card A')!;
   const edit = editorFor(model, data, { kind: 'row', id: 'cards', key: a._key });
-  assert.deepEqual(edit.fields.map((x) => x.name), ['card', 'type', 'limit', 'closed']);
-  await execute(demo, edit.build({ card: 'Card A', type: 'Visa', limit: '10000', closed: '2026-11-12' }).plan);
+  assert.deepEqual(edit.fields.map((x) => x.name), ['card', 'type', 'limit', 'isClosed', 'closed']);
+  await execute(demo, edit.build({ card: 'Card A', type: 'Visa', limit: '10000', isClosed: '1', closed: '2026-11-12' }).plan);
 
   ({ model, data } = await loadAll(demo));
   let v = view(model);
@@ -472,7 +472,7 @@ withFixture('a closed card is greyed, listed last, left out of the total, and ca
 
   // Reopen: empty the date
   const closedA = model.rows.cards.find((r) => r.card === 'Card A')!;
-  const reopen = editorFor(model, data, { kind: 'row', id: 'cards', key: closedA._key }).build({ card: 'Card A', type: 'Visa', limit: '10000', closed: '' }).plan;
+  const reopen = editorFor(model, data, { kind: 'row', id: 'cards', key: closedA._key }).build({ card: 'Card A', type: 'Visa', limit: '10000', isClosed: '', closed: '2026-11-12' }).plan;
   assert.deepEqual(reopen.changes.map((c) => [c.where, c.after]), [['Closed on', '—']]);
   await execute(demo, reopen);
   v = view((await loadAll(demo)).model);
@@ -537,7 +537,10 @@ withFixture('bank accounts can be closed and reopened, each table finding its ow
   const acct = model.rows.bankAed.find((r) => isNum(r.balance) && r.balance > 0)!;
   const edit = editorFor(model, data, { kind: 'row', id: 'bankAed', key: acct._key });
   assert.ok(edit.fields.some((x) => x.name === 'closed'));
-  const { plan, warn } = edit.build({ account: String(acct.account), holder: String(acct.holder), balance: String(acct.balance), closed: '2026-11-20' });
+  // Closed on sits behind its tickbox: a date there while it's unticked changes nothing
+  assert.equal(edit.fields.find((x) => x.name === 'closed')!.shownBy, 'isClosed');
+  assert.throws(() => edit.build({ account: String(acct.account), holder: String(acct.holder), balance: String(acct.balance), isClosed: '', closed: '2026-11-20' }), /Nothing changed/);
+  const { plan, warn } = edit.build({ account: String(acct.account), holder: String(acct.holder), balance: String(acct.balance), isClosed: '1', closed: '2026-11-20' });
   assert.match(warn.join(' '), /still shows a balance/);
   const { requests } = await execute(demo, plan);
   const dateCell = requests.find((r) => 'updateCells' in r && r.updateCells.start.columnIndex === aedAt);
@@ -552,7 +555,7 @@ withFixture('bank accounts can be closed and reopened, each table finding its ow
 
   const reopened = model.rows.bankAed.find((r) => r._key === acct._key)!;
   await execute(demo, editorFor(model, data, { kind: 'row', id: 'bankAed', key: reopened._key })
-    .build({ account: String(acct.account), holder: String(acct.holder), balance: String(acct.balance), closed: '' }).plan);
+    .build({ account: String(acct.account), holder: String(acct.holder), balance: String(acct.balance), isClosed: '', closed: '2026-11-20' }).plan);
   const after = buildViews((await loadAll(demo)).model).find((x) => x.id === 'bankAed')!;
   assert.ok(after.recs.every((r) => !after.muted?.(r)));
 });

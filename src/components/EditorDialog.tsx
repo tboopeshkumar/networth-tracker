@@ -172,7 +172,16 @@ function Flow({ def, sheetTitle, onWrite, onSaved, onDone }: { def: EditorDef; s
     <form onSubmit={submit} noValidate>
       <h3 className="mb-1.5 text-base font-semibold">{def.title}</h3>
       {def.hint && <p className={HINT}>{def.hint}</p>}
-      {def.fields.filter((f) => !f.showIf || f.showIf === mode).map((f, i) => (
+      {def.fields.filter((f) => (!f.showIf || f.showIf === mode) && (!f.shownBy || vals[f.shownBy] === '1')).map((f, i) => f.type === 'check' ? (
+        // A tickbox that shows the fields behind it (Closed on): big enough to hit, on its own row
+        <label className="mb-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line bg-sunk px-3" key={f.name}>
+          <input
+            type="checkbox" name={f.name} checked={vals[f.name] === '1'} onChange={(e) => change(f, e.target.checked ? '1' : '')}
+            className="size-5 flex-none cursor-pointer accent-[var(--accent)]"
+          />
+          <span className="text-[13px] font-medium text-ink">{f.label}</span>
+        </label>
+      ) : (
         <label className="mb-3 grid gap-1" key={f.name}>
           <span className="text-xs font-medium text-ink-2">{f.label}{f.required ? ' *' : ''}</span>
           {f.type === 'select' ? (
