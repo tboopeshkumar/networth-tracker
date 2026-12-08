@@ -559,10 +559,8 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
     };
   }
 
-  // A family-loan ledger: one dated entry, plus whichever note columns that ledger keeps.
-  // Its "Interest Note" column reads as plain Note in the form, unless the ledger has a Note column too.
-  const ledgerLabel = (f: string, label: string, cols: Record<string, number | undefined>) =>
-    (f === 'interest' && cols.note === undefined ? 'Note' : label);
+  // A family-loan ledger: one dated entry, plus whichever note columns that ledger keeps,
+  // except Interest Note: not asked for when adding (it stays in the sheet, and shown on the entry)
   if (isLedgerId(id)) {
     const tbl = tableOf(model, id);
     const L = model.ledgers[id.slice('ledger:'.length)];
@@ -571,7 +569,7 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
       text('description', 'Description', '', { required: true }),
       date('date', 'Date', today),
       money('amount', 'Amount (₹)', '', { required: true, hint: 'Money you gave is a plain amount. For money returned to you, put a minus in front.' }),
-      ...Object.entries(tbl.spec.optionalHeaders ?? {}).filter(([f]) => tbl.cols[f] !== undefined).map(([f, label]) => text(f, ledgerLabel(f, label, tbl.cols), '')),
+      ...Object.entries(tbl.spec.optionalHeaders ?? {}).filter(([f]) => tbl.cols[f] !== undefined && f !== 'interest').map(([f, label]) => text(f, label, '')),
     ];
     const title = `Add to ${L.title}`;
     return {

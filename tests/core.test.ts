@@ -384,12 +384,12 @@ withFixture('ledger entries can be added and deleted, and a delete takes its who
     const id = `ledger:${L.sheet}` as const;
     const height = demo.f.values[L.sheet].length;
 
-    // Add: the form offers this ledger's own note columns, and the entry lands last, above the balance
+    // Add: the form offers this ledger's own note columns (but Interest Note), and the entry lands last, above the balance
     const { model, data } = await loadAll(demo);
     const add = editorFor(model, data, { kind: 'add', id });
     const names = add.fields.map((x) => x.name);
     assert.deepEqual(names.slice(0, 3), ['description', 'date', 'amount']);
-    assert.deepEqual(names.slice(3), Object.keys(L.table.spec.optionalHeaders ?? {}).filter((f) => L.table.cols[f] !== undefined));
+    assert.deepEqual(names.slice(3), Object.keys(L.table.spec.optionalHeaders ?? {}).filter((f) => L.table.cols[f] !== undefined && f !== 'interest'));
     assert.throws(() => add.build({ description: '', date: '2026-01-15', amount: '5' }), /Description is required/);
     await execute(demo, add.build({ description: 'Test entry', date: '2026-01-15', amount: '-250' }).plan);
 
@@ -1135,18 +1135,12 @@ withFixture('linking a family loan to its ledger writes a formula to the right c
   assert.equal(data.formulas.Receivables[rec._row][model.tables.familyLoans!.cols.balance], `=${L.balanceRef}`);
 });
 
-test('a ledger\'s Interest Note column is labelled plain Note in its add form, unless it also keeps a Note column', async () => {
+test('adding to a ledger doesn\'t ask for an Interest Note, and still offers its other note columns', async () => {
   if (!existsSync(FIX)) return;
   const { model, data } = await loadAll(new DemoSheets(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture));
-  let seen = 0;
-  for (const sheet of Object.keys(model.ledgers)) {
-    const def = editorFor(model, data, { kind: 'add', id: `ledger:${sheet}` });
-    const interest = def.fields.find((f) => f.name === 'interest');
-    if (!interest) continue;
-    seen++;
-    const hasNote = def.fields.some((f) => f.name === 'note');
-    assert.equal(interest.label, hasNote ? 'Interest Note' : 'Note');
-    assert.equal(def.fields.filter((f) => f.label === 'Note').length, 1, 'never two fields called Note');
+  for (const L of Object.values(model.ledgers)) {
+    const names = editorFor(model, data, { kind: 'add', id: `ledger:${L.sheet}` }).fields.map((f) => f.name);
+    assert.ok(!names.includes('interest'));
+    for (const f of ['note', 'detail']) assert.equal(names.includes(f), L.table.cols[f] !== undefined, f);
   }
-  assert.ok(seen > 0 || Object.keys(model.ledgers).length === 0);
 });
