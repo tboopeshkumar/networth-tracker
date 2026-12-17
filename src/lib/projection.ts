@@ -26,7 +26,7 @@ export interface Projection {
   /** what the pace is drawn from */
   basis: { months: number; typical: number; slow: number; fast: number };
   points: ProjectedPoint[];
-  /** the next round figure the pace reaches within five years */
+  /** the next round figure the pace reaches within three years */
   milestone: { value: number; month: number; ahead: number } | null;
 }
 
@@ -92,7 +92,7 @@ export function project(records: { month?: unknown; networth?: unknown }[], hori
     const step = stepFor(last.networth);
     const value = (Math.floor(last.networth / step) + 1) * step;
     const ahead = Math.ceil((value - last.networth) / typical);
-    if (ahead <= 60) milestone = { value, ahead, month: addMonths(last.month, ahead) };
+    if (ahead <= 36) milestone = { value, ahead, month: addMonths(last.month, ahead) };
   }
 
   return { from: { month: last.month, value: last.networth }, basis: { months: changes.length, typical, slow, fast }, points, milestone };

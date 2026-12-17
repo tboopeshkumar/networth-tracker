@@ -14,11 +14,11 @@ type Point = RowOf<'trend'> & { month: number; networth: number };
 
 const AHEAD_KEY = 'networth.projection';
 /** How far ahead the projection reaches, picked under the chart */
-export type Reach = 'Off' | '6M' | '1Y' | '3Y' | '5Y';
-const REACHES: Reach[] = ['Off', '6M', '1Y', '3Y', '5Y'];
-const MONTHS: Record<Reach, number> = { Off: 0, '6M': 6, '1Y': 12, '3Y': 36, '5Y': 60 };
+export type Reach = 'Off' | '6M' | '1Y' | '3Y';
+const REACHES: Reach[] = ['Off', '6M', '1Y', '3Y'];
+const MONTHS: Record<Reach, number> = { Off: 0, '6M': 6, '1Y': 12, '3Y': 36 };
 /** The months picked out as tiles, spread over each reach */
-export const MARKS: Record<Reach, number[]> = { Off: [], '6M': [1, 2, 3, 6], '1Y': [3, 6, 9, 12], '3Y': [6, 12, 24, 36], '5Y': [12, 24, 36, 60] };
+export const MARKS: Record<Reach, number[]> = { Off: [], '6M': [1, 2, 3, 6], '1Y': [3, 6, 9, 12], '3Y': [6, 12, 24, 36] };
 
 function storedReach(): Reach {
   try {
@@ -40,7 +40,7 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
   const pts = inRange(all, range);
 
   // Where it's heading at the recent pace, drawn past the last record when shown
-  const projection = useMemo(() => project(all, MONTHS['5Y']), [series]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projection = useMemo(() => project(all, MONTHS['3Y']), [series]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reach, setReach] = useState(storedReach);
   const pickReach = (r: Reach) => {
     setReach(r);

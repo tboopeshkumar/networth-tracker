@@ -1178,10 +1178,11 @@ test('projection: gaps are spread over their months; too little history gives no
   const p = project(rows)!;
   assert.equal(p.basis.typical, 1e5);
   assert.equal(p.basis.months, 12);
-  // 1.09 Cr now: half crores between 1 and 5 Cr, so 1.5 Cr next, 41 months on at a lakh a month
-  assert.deepEqual([p.milestone!.value, p.milestone!.ahead], [1.5e7, 41]);
-  // further than five years off: no milestone
-  assert.equal(project(rows.map((r) => ({ ...r, networth: 5.01e7 + (r.networth - 9.5e6) / 10 })))!.milestone, null);
+  // 1.09 Cr now, 1.5 Cr next: 41 months on at a lakh a month, further than three years, so no milestone
+  assert.equal(p.milestone, null);
+  // half crores between 1 and 5 Cr: 1.55 Cr growing 5 L a month reaches 2 Cr in 9
+  const half = project(Array.from({ length: 8 }, (_, i) => ({ month: addMonths(start, i), networth: 1.2e7 + i * 5e5 })))!;
+  assert.deepEqual([half.milestone!.value, half.milestone!.ahead], [2e7, 9]);
   const small = project(Array.from({ length: 8 }, (_, i) => ({ month: addMonths(start, i), networth: 4.2e5 + i * 3e4 })))!;
   // 6.3 L now, at 30K a month → 7 L in 3 months
   assert.deepEqual([small.milestone!.value, small.milestone!.ahead], [7e5, 3]);
