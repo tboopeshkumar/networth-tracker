@@ -4,8 +4,10 @@
 // - the pace is a typical month: the median change per month over the last 12
 //   recorded months, so a one-off (a big transfer, a currency conversion) doesn't
 //   drag the whole projection with it;
+// - recent months count most: each month's weight halves every 3 months back, so
+//   a lasting change in saving shows within about 3 months rather than 6 or 7;
 // - the range carries forward the slower and faster months: the 25th and 75th
-//   percentiles of those same monthly changes;
+//   percentiles of those same monthly changes, weighted the same way;
 // - gaps between records are spread evenly over the months they cover.
 // It's the recent pace continued, not a market forecast.
 
@@ -33,6 +35,8 @@ export interface Projection {
 /** Fewer monthly changes than this, and there's no pace to speak of */
 export const MIN_MONTHS = 6;
 const WINDOW = 12;
+/** Months back at which a month counts half as much as the latest */
+export const HALF_LIFE = 3;
 
 const monthIndex = (serial: number) => { const d = serialToDate(serial)!; return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 
@@ -45,12 +49,20 @@ export function addMonths(serial: number, n: number): number {
   return dateToSerial(new Date(Date.UTC(y, m, Math.min(d.getUTCDate(), last))));
 }
 
-/** The q-quantile of sorted numbers, interpolating between neighbours. */
-export function quantile(sorted: number[], q: number): number {
-  const at = (sorted.length - 1) * q;
-  const lo = Math.floor(at);
-  const hi = Math.ceil(at);
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo);
+/**
+ * The q-quantile of weighted values: the smallest value at which the weight
+ * counted from the bottom reaches q of the whole. With the median, the newer
+ * months win as soon as they carry more than half the weight.
+ */
+export function weightedQuantile(items: { v: number; w: number }[], q: number): number {
+  const sorted = [...items].sort((a, b) => a.v - b.v);
+  const total = sorted.reduce((t, x) => t + x.w, 0);
+  let run = 0;
+  for (const x of sorted) {
+    run += x.w;
+    if (run >= q * total - 1e-9) return x.v;
+  }
+  return sorted.at(-1)!.v;
 }
 
 /** A round step for milestones at this size: whole crores from 5 Cr, half crores from 1 Cr, then 10 lakhs, then lakhs. */
@@ -75,12 +87,14 @@ export function project(records: { month?: unknown; networth?: unknown }[], hori
     const each = (recent[i].networth - recent[i - 1].networth) / gap;
     for (let k = 0; k < gap; k++) perMonth.push(each);
   }
-  const changes = perMonth.slice(-WINDOW).sort((a, b) => a - b);
-  if (changes.length < MIN_MONTHS) return null;
+  const window = perMonth.slice(-WINDOW);
+  if (window.length < MIN_MONTHS) return null;
+  // the latest month weighs 1, three months before it ½, six before ¼ …
+  const changes = window.map((v, i) => ({ v, w: 0.5 ** ((window.length - 1 - i) / HALF_LIFE) }));
 
-  const typical = quantile(changes, 0.5);
-  const slow = quantile(changes, 0.25);
-  const fast = quantile(changes, 0.75);
+  const typical = weightedQuantile(changes, 0.5);
+  const slow = weightedQuantile(changes, 0.25);
+  const fast = weightedQuantile(changes, 0.75);
   const last = pts.at(-1)!;
   const points = Array.from({ length: horizon }, (_, i) => {
     const ahead = i + 1;

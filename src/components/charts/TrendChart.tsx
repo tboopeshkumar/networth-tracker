@@ -192,7 +192,7 @@ function Ahead({ projection, reach, onReach, onPick, picked }: {
             ))}
           </div>
           <p className="mt-2 text-xs text-ink-3">
-            {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months.`}
+            {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months, recent ones counting most.`}
             {milestone && ` ${cr(milestone.value)} around ${fmtMonth(milestone.month)}, ${away(milestone.ahead)} away.`}
             {' The recent pace carried on, not a market forecast.'}
           </p>

@@ -1189,3 +1189,24 @@ test('projection: gaps are spread over their months; too little history gives no
   // shrinking: no milestone to reach
   assert.equal(project(Array.from({ length: 8 }, (_, i) => ({ month: addMonths(start, i), networth: 1e6 - i * 1e4 })))!.milestone, null);
 });
+
+test('projection: a lasting change in pace shows within about 3 months; a one-off latest month barely moves it', async () => {
+  const { project, addMonths } = await import('../src/lib/projection');
+  const { dateToSerial } = await import('../src/lib/format');
+  const start = dateToSerial(new Date(Date.UTC(2025, 0, 1)));
+  const run = (steps: number[]) => {
+    let v = 1000;
+    return project([{ month: start, networth: v }, ...steps.map((d, i) => ({ month: addMonths(start, i + 1), networth: (v += d) }))])!.basis;
+  };
+  const slowed = (k: number) => run([...Array(12 - k).fill(100), ...Array(k).fill(40)]).typical;
+  // 2 months in: still the old pace; from 3 months: the new one
+  assert.equal(slowed(2), 100);
+  assert.equal(slowed(3), 40);
+  assert.equal(slowed(6), 40);
+  // and the same the other way: a raise shows from 3 months
+  assert.equal(run([...Array(9).fill(100), 160, 160, 160]).typical, 160);
+  // the slower end moves first
+  assert.ok(run([...Array(10).fill(100), 40, 40]).slow < 100);
+  // one huge latest month: the typical month stays put
+  assert.equal(run([...Array(11).fill(100), 5000]).typical, 100);
+});
