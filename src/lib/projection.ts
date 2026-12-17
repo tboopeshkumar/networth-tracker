@@ -8,7 +8,9 @@
 //   a lasting change in saving shows within about 3 months rather than 6 or 7;
 // - the range carries forward the slower and faster months: the 25th and 75th
 //   percentiles of those same monthly changes, weighted the same way;
-// - gaps between records are spread evenly over the months they cover.
+// - gaps between records are spread evenly over the months they cover;
+// - it starts from today's figure when given, not the last record, so whatever
+//   has happened since that record (a drop in the AED rate, a big spend) counts.
 // It's the recent pace continued, not a market forecast.
 
 import { dateToSerial, isNum, serialToDate } from './format';
@@ -23,8 +25,8 @@ export interface ProjectedPoint {
 }
 
 export interface Projection {
-  /** the latest recorded month and value, where the projection starts */
-  from: { month: number; value: number };
+  /** where the projection starts: today's figure, or else the latest record */
+  from: { month: number; value: number; today: boolean };
   /** what the pace is drawn from */
   basis: { months: number; typical: number; slow: number; fast: number };
   points: ProjectedPoint[];
@@ -72,9 +74,11 @@ function stepFor(v: number): number {
 
 /**
  * The next `horizon` months at the recent pace, from records of month and net
- * worth (oldest first). Null until there are enough months to judge a pace by.
+ * worth (oldest first), counted on from `now` (today's date and figure) when
+ * given, else from the latest record. Null until there are enough months to
+ * judge a pace by.
  */
-export function project(records: { month?: unknown; networth?: unknown }[], horizon = 12): Projection | null {
+export function project(records: { month?: unknown; networth?: unknown }[], horizon = 12, now: { month: number; value: number } | null = null): Projection | null {
   const pts = records.filter((r): r is { month: number; networth: number } => isNum(r.month) && isNum(r.networth));
   if (pts.length < MIN_MONTHS + 1) return null;
 
@@ -95,7 +99,8 @@ export function project(records: { month?: unknown; networth?: unknown }[], hori
   const typical = weightedQuantile(changes, 0.5);
   const slow = weightedQuantile(changes, 0.25);
   const fast = weightedQuantile(changes, 0.75);
-  const last = pts.at(-1)!;
+  const today = !!now && isNum(now.month) && isNum(now.value) && now.month > pts.at(-1)!.month;
+  const last = today ? { month: now!.month, networth: now!.value } : pts.at(-1)!;
   const points = Array.from({ length: horizon }, (_, i) => {
     const ahead = i + 1;
     return { ahead, month: addMonths(last.month, ahead), mid: last.networth + typical * ahead, low: last.networth + slow * ahead, high: last.networth + fast * ahead };
@@ -109,5 +114,5 @@ export function project(records: { month?: unknown; networth?: unknown }[], hori
     if (ahead <= 36) milestone = { value, ahead, month: addMonths(last.month, ahead) };
   }
 
-  return { from: { month: last.month, value: last.networth }, basis: { months: changes.length, typical, slow, fast }, points, milestone };
+  return { from: { month: last.month, value: last.networth, today }, basis: { months: changes.length, typical, slow, fast }, points, milestone };
 }

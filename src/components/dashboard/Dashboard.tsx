@@ -4,6 +4,7 @@ import { runChecks } from '../../lib/checks';
 import type { Loaded } from '../../lib/writer';
 import { ChangeChart } from '../charts/ChangeChart';
 import { TrendChart } from '../charts/TrendChart';
+import { todaySerial } from '../../lib/format';
 import { initialRange, rangesFor, rememberRange, type Range } from '../charts/range';
 import { IconPlus } from '@tabler/icons-react';
 import { BTN, Card, type OnEdit } from '../ui';
@@ -102,7 +103,8 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
         sub={`${trend.length} recorded months · tap a month to see it, ringed ones carry a note`}
         action={canEdit && <button type="button" className={BTN} onClick={() => onEdit({ kind: 'add', id: 'trend' })}><IconPlus size={14} stroke={2} aria-hidden="true" />Snapshot</button>}
       >
-        <TrendChart series={trend} range={range} ranges={ranges} onRange={onRange} />
+        {/* The monthly records follow invested capital, so the projection starts from today's */}
+        <TrendChart series={trend} range={range} ranges={ranges} onRange={onRange} now={{ month: todaySerial(), value: model.totals.invested }} />
       </Card>
       <Card title="Month-on-month change" sub="Recorded saving or drawdown between entries">
         <ChangeChart series={trend} range={range} ranges={ranges} onRange={onRange} />

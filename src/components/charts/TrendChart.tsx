@@ -1,6 +1,6 @@
 import { useMemo, useState, type PointerEvent } from 'react';
 import { useElementWidth } from '../../hooks/useElementWidth';
-import { cr, fmtMonth, isNum, moneyTick } from '../../lib/format';
+import { cr, fmtDay, fmtMonth, isNum, moneyTick } from '../../lib/format';
 import type { RowOf } from '../../lib/model';
 import { project, type ProjectedPoint, type Projection } from '../../lib/projection';
 import { cx } from '../ui';
@@ -32,21 +32,26 @@ interface Props {
   range: Range;
   ranges: Range[];
   onRange: (r: Range) => void;
+  /** today's date and figure, where the projection starts when it's past the last record */
+  now?: { month: number; value: number };
 }
 
-export function TrendChart({ series, range, ranges, onRange }: Props) {
+export function TrendChart({ series, range, ranges, onRange, now }: Props) {
   const [ref, W] = useElementWidth<HTMLDivElement>();
   const all = series.filter((d) => isNum(d.month) && isNum(d.networth)) as Point[];
   const pts = inRange(all, range);
 
   // Where it's heading at the recent pace, drawn past the last record when shown
-  const projection = useMemo(() => project(all, MONTHS['3Y']), [series]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projection = useMemo(() => project(all, MONTHS['3Y'], now ?? null), [series, now?.month, now?.value]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reach, setReach] = useState(storedReach);
   const pickReach = (r: Reach) => {
     setReach(r);
     try { localStorage.setItem(AHEAD_KEY, r); } catch { /* private mode */ }
   };
-  const proj = pts.length > 1 ? projection?.points.slice(0, MONTHS[reach]) ?? [] : [];
+  // Today, when it's past the last record, then the months ahead of it
+  const from = projection?.from;
+  const start: ProjectedPoint[] = from?.today ? [{ ahead: 0, month: from.month, mid: from.value, low: from.value, high: from.value }] : [];
+  const proj = pts.length > 1 && projection && reach !== 'Off' ? [...start, ...projection.points.slice(0, MONTHS[reach])] : [];
   const n = pts.length + proj.length;
 
   const iw = Math.max(60, W - P.l - P.r);
@@ -85,9 +90,9 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
     <div>
       {p ? (
         <Readout
-          label={`${fmtMonth(p.month)} · projected`}
+          label={p.ahead === 0 ? `Today · ${fmtDay(p.month)}` : `${fmtMonth(p.month)} · projected`}
           value={cr(p.mid)}
-          extra={<span className="text-ink-3">{`${cr(p.low)} – ${cr(p.high)}`}</span>}
+          extra={p.ahead > 0 && <span className="text-ink-3">{`${cr(p.low)} – ${cr(p.high)}`}</span>}
           noteRow={pts.some((d) => d.note)}
           picker={<RangePicker ranges={ranges} value={range} onChange={onRange} />}
         />
@@ -131,6 +136,7 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
             {pts.map((d, i) => d.note ? <circle key={d._key} className="ring" cx={X(i)} cy={Y(d.networth)} r={4} /> : null)}
             {at >= 0 && <line className="cross" x1={X(at)} x2={X(at)} y1={P.t} y2={P.t + ih} />}
             {h && <circle className="dot" cx={X(shown)} cy={Y(h.networth)} r={5} />}
+            {start.length > 0 && proj.length > 0 && <circle className="ring" cx={X(lastI + 1)} cy={Y(start[0].mid)} r={4} />}
             {p && <circle className="dot dot-ahead" cx={X(shown)} cy={Y(p.mid)} r={5} />}
             <rect x={P.l} y={P.t} width={iw} height={ih} fill="transparent" {...scrub.handlers} />
           </svg>
@@ -192,6 +198,7 @@ function Ahead({ projection, reach, onReach, onPick, picked }: {
             ))}
           </div>
           <p className="mt-2 text-xs text-ink-3">
+            {projection.from.today ? `From ${cr(projection.from.value)} today. ` : `From ${fmtMonth(projection.from.month)}'s ${cr(projection.from.value)}. `}
             {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months, recent ones counting most.`}
             {milestone && ` ${cr(milestone.value)} around ${fmtMonth(milestone.month)}, ${away(milestone.ahead)} away.`}
             {' The recent pace carried on, not a market forecast.'}

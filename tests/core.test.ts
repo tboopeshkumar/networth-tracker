@@ -1210,3 +1210,20 @@ test('projection: a lasting change in pace shows within about 3 months; a one-of
   // one huge latest month: the typical month stays put
   assert.equal(run([...Array(11).fill(100), 5000]).typical, 100);
 });
+
+test('projection: starts from today\'s figure when given, so what happened since the last record counts', async () => {
+  const { project, addMonths } = await import('../src/lib/projection');
+  const { dateToSerial } = await import('../src/lib/format');
+  const start = dateToSerial(new Date(Date.UTC(2025, 0, 28)));
+  const rows = Array.from({ length: 13 }, (_, i) => ({ month: addMonths(start, i), networth: 1000 + i * 100 }));
+  const last = rows.at(-1)!;
+  // since the last record it fell by 150: the months ahead go on from there, counted from today
+  const today = last.month + 20;
+  const p = project(rows, 12, { month: today, value: last.networth - 150 })!;
+  assert.deepEqual(p.from, { month: today, value: last.networth - 150, today: true });
+  assert.equal(p.points[0].mid, last.networth - 150 + 100);
+  assert.equal(p.points[0].month, addMonths(today, 1));
+  // without today, or with a date not after the last record: from the record, as before
+  assert.equal(project(rows)!.points[0].mid, last.networth + 100);
+  assert.equal(project(rows, 12, { month: last.month, value: 1 })!.from.today, false);
+});
