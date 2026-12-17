@@ -4,7 +4,7 @@ A private dashboard and editor for a personal net-worth Google Sheet, built with
 
 **The sheet stays the source of truth.** The app reads and writes it through the Google Sheets API, signed in as you. This repository and the published site contain code only, never data.
 
-- Dashboard: totals, net worth trend, month-on-month change, and allocation by category, location and holder
+- Dashboard: totals, net worth trend, month-on-month change, and allocation by category
 - Every Net Worth line drills into the holdings behind it
 - Edit holdings, balances, NPS and FX rates
 - Add mutual funds, fixed deposits, UAE gold and silver purchases, and monthly snapshots

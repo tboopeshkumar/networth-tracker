@@ -27,6 +27,7 @@ withFixture('the report covers every section with exact totals', async () => {
   for (const h of ['Summary', 'Net worth lines', 'Allocation by category', 'Rates and other inputs', 'Monthly net worth trend', 'Worth a look']) {
     assert.ok(r.sections.some((s) => s.heading.startsWith(h)), h);
   }
+  assert.ok(!r.sections.some((s) => /^Allocation by (location|holder)/.test(s.heading)), 'only the category split');
   assert.ok(text.includes(inr(model.totals.current)), 'net worth in full');
   assert.ok(r.sections.some((s) => s.heading.includes('Mutual funds') && (s.table?.rows.length ?? 0) === model.rows.mf.length), 'every fund listed');
   assert.ok(r.sections.some((s) => s.heading.includes('Bank · AED')), 'cash sections included');

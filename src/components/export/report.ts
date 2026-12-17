@@ -92,15 +92,13 @@ export function buildReport(model: Model, values: Grids, opts: { sheetTitle: str
   });
 
   // Allocation
-  for (const [field, label] of [['category', 'category'], ['location', 'location'], ['holder', 'holder']] as const) {
-    const by: Record<string, number> = {};
-    for (const r of nw) by[String(r[field] || '—')] = (by[String(r[field] || '—')] ?? 0) + n0(r.current);
-    sections.push({
-      heading: `Allocation by ${label}`,
-      table: table([label[0].toUpperCase() + label.slice(1), 'Current value', 'Share'],
-        Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, inr(v), share(v)]), [false, true, true]),
-    });
-  }
+  const by: Record<string, number> = {};
+  for (const r of nw) by[String(r.category || '—')] = (by[String(r.category || '—')] ?? 0) + n0(r.current);
+  sections.push({
+    heading: 'Allocation by category',
+    table: table(['Category', 'Current value', 'Share'],
+      Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, inr(v), share(v)]), [false, true, true]),
+  });
 
   // Every holdings section, expanded
   const views = buildViews(model);
