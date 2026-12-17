@@ -42,6 +42,31 @@ function investedOn(model: Model, s: DaySnapshot, rateNow: number): number | nul
   return any ? total : null;
 }
 
+/**
+ * Money put away each month, from the log: invested capital at the end of the
+ * month before to the end of the month (today, for this one), with UAE holdings
+ * at today's rate both times. Months the log covers in full, keyed yyyy-mm.
+ */
+export function putAwayByMonth(model: Model, today = todaySerial()): Map<string, number> {
+  const rate = n0(model.cells.fxAedInr?.value);
+  const thisMonth = monthOf(today);
+  const putAway = new Map<string, number>();
+  const log = model.daily.filter((s) => s.day < today);
+  if (!log.length) return putAway;
+  const nowInvested = model.totals.invested;
+  const months = [...new Set([...log.map((s) => monthOf(s.day)), thisMonth])];
+  for (const m of months) {
+    const start = isoToSerial(`${m}-01`);
+    const base = log.filter((s) => s.day < start).at(-1);
+    if (!base) continue; // the log began during this month: no full month to compare
+    const endSnap = log.filter((s) => monthOf(s.day) === m).at(-1);
+    const end = m === thisMonth ? nowInvested : endSnap ? investedOn(model, endSnap, rate) : null;
+    const from = investedOn(model, base, rate);
+    if (isNum(end) && isNum(from)) putAway.set(m, end - from);
+  }
+  return putAway;
+}
+
 /** Newest month first; null when the sheet has no income. */
 export function savingByMonth(model: Model, today = todaySerial()): SavingMonth[] | null {
   if (!model.income.size) return null;
@@ -59,22 +84,7 @@ export function savingByMonth(model: Model, today = todaySerial()): SavingMonth[
   // The records follow invested capital, so this month is measured against today's
   if (last && monthOf(last.month as number) === prevMonth(thisMonth)) netWorth.set(thisMonth, model.totals.invested - (last.networth as number));
 
-  // Money put away, from the log: end of the month before to end of the month (today, for this one)
-  const putAway = new Map<string, number>();
-  const log = model.daily.filter((s) => s.day < today);
-  if (log.length) {
-    const nowInvested = model.totals.invested;
-    const months = [...new Set([...log.map((s) => monthOf(s.day)), thisMonth])];
-    for (const m of months) {
-      const start = isoToSerial(`${m}-01`);
-      const base = log.filter((s) => s.day < start).at(-1);
-      if (!base) continue; // the log began during this month: no full month to compare
-      const endSnap = log.filter((s) => monthOf(s.day) === m).at(-1);
-      const end = m === thisMonth ? nowInvested : endSnap ? investedOn(model, endSnap, rate) : null;
-      const from = investedOn(model, base, rate);
-      if (isNum(end) && isNum(from)) putAway.set(m, end - from);
-    }
-  }
+  const putAway = putAwayByMonth(model, today);
 
   const keys = [...new Set([...netWorth.keys(), ...putAway.keys()])].sort().reverse();
   return keys.map((month) => {

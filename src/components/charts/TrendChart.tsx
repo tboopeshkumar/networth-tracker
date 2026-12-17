@@ -34,15 +34,17 @@ interface Props {
   onRange: (r: Range) => void;
   /** today's date and figure, where the projection starts when it's past the last record */
   now?: { month: number; value: number };
+  /** money put away in the months the daily log covers in full, yyyy-mm: the pace for those months */
+  putAway?: ReadonlyMap<string, number>;
 }
 
-export function TrendChart({ series, range, ranges, onRange, now }: Props) {
+export function TrendChart({ series, range, ranges, onRange, now, putAway }: Props) {
   const [ref, W] = useElementWidth<HTMLDivElement>();
   const all = series.filter((d) => isNum(d.month) && isNum(d.networth)) as Point[];
   const pts = inRange(all, range);
 
   // Where it's heading at the recent pace, drawn past the last record when shown
-  const projection = useMemo(() => project(all, MONTHS['3Y'], now ?? null), [series, now?.month, now?.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projection = useMemo(() => project(all, MONTHS['3Y'], now ?? null, putAway), [series, now?.month, now?.value, putAway]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reach, setReach] = useState(storedReach);
   const pickReach = (r: Reach) => {
     setReach(r);
@@ -199,7 +201,7 @@ function Ahead({ projection, reach, onReach, onPick, picked }: {
           </div>
           <p className="mt-2 text-xs text-ink-3">
             {projection.from.today ? `From ${cr(projection.from.value)} today. ` : `From ${fmtMonth(projection.from.month)}'s ${cr(projection.from.value)}. `}
-            {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months, recent ones counting most.`}
+            {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months, recent ones counting most${basis.putAway ? `; ${basis.putAway === basis.months ? 'all' : `${basis.putAway} of them`} from the daily log's money put away, which leaves out AED rate and market moves` : ''}.`}
             {milestone && ` ${cr(milestone.value)} around ${fmtMonth(milestone.month)}, ${away(milestone.ahead)} away.`}
             {' The recent pace carried on, not a market forecast.'}
           </p>

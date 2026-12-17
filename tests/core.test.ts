@@ -1227,3 +1227,24 @@ test('projection: starts from today\'s figure when given, so what happened since
   assert.equal(project(rows)!.points[0].mid, last.networth + 100);
   assert.equal(project(rows, 12, { month: last.month, value: 1 })!.from.today, false);
 });
+
+test('projection: months the daily log covers use the money put away, not the change between records', async () => {
+  const { project, addMonths } = await import('../src/lib/projection');
+  const { dateToSerial, serialToIso } = await import('../src/lib/format');
+  const start = dateToSerial(new Date(Date.UTC(2025, 0, 28)));
+  // twelve months of +100 recorded, the last three swung by the exchange rate
+  const steps = [...Array(9).fill(100), 400, -300, 500];
+  let v = 1000;
+  const rows = [{ month: start, networth: v }, ...steps.map((d, i) => ({ month: addMonths(start, i + 1), networth: (v += d) }))];
+  const key = (i: number) => serialToIso(addMonths(start, i)).slice(0, 7);
+  // the log says 60 was put away in each of those three months
+  const log = new Map([[key(10), 60], [key(11), 60], [key(12), 60]]);
+  const p = project(rows, 12, null, log)!;
+  assert.equal(p.basis.putAway, 3);
+  assert.equal(p.basis.typical, 60);
+  // a month the log covers after the last record counts too
+  const after = project(rows.slice(0, 12), 12, null, new Map([[key(12), 60], [key(11), 60], [key(10), 60]]))!;
+  assert.equal(after.basis.putAway, 3);
+  // without the log: the swings decide it
+  assert.equal(project(rows)!.basis.putAway, 0);
+});

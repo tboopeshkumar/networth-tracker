@@ -4,7 +4,8 @@ import { runChecks } from '../../lib/checks';
 import type { Loaded } from '../../lib/writer';
 import { ChangeChart } from '../charts/ChangeChart';
 import { TrendChart } from '../charts/TrendChart';
-import { todaySerial } from '../../lib/format';
+import { serialToIso, todaySerial } from '../../lib/format';
+import { putAwayByMonth } from '../../lib/savingRate';
 import { initialRange, rangesFor, rememberRange, type Range } from '../charts/range';
 import { IconPlus } from '@tabler/icons-react';
 import { BTN, Card, type OnEdit } from '../ui';
@@ -41,6 +42,13 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
     card.classList.add('flash');
   }, []);
   const trend = model.rows.trend;
+  // Money put away in each month the daily log covers in full (not this one, still going): the projection's pace
+  const putAway = useMemo(() => {
+    const m = putAwayByMonth(model);
+    m.delete(serialToIso(todaySerial()).slice(0, 7));
+    return m;
+  }, [model]);
+
   // One range for both monthly charts, so their months line up; remembered on the device
   const ranges = useMemo(() => rangesFor(trend), [trend]);
   const [chosenRange, setChosenRange] = useState<Range>(() => initialRange(trend));
@@ -104,7 +112,7 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
         action={canEdit && <button type="button" className={BTN} onClick={() => onEdit({ kind: 'add', id: 'trend' })}><IconPlus size={14} stroke={2} aria-hidden="true" />Snapshot</button>}
       >
         {/* The monthly records follow invested capital, so the projection starts from today's */}
-        <TrendChart series={trend} range={range} ranges={ranges} onRange={onRange} now={{ month: todaySerial(), value: model.totals.invested }} />
+        <TrendChart series={trend} range={range} ranges={ranges} onRange={onRange} now={{ month: todaySerial(), value: model.totals.invested }} putAway={putAway} />
       </Card>
       <Card title="Month-on-month change" sub="Recorded saving or drawdown between entries">
         <ChangeChart series={trend} range={range} ranges={ranges} onRange={onRange} />

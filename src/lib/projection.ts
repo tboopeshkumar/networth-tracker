@@ -8,6 +8,9 @@
 //   a lasting change in saving shows within about 3 months rather than 6 or 7;
 // - the range carries forward the slower and faster months: the 25th and 75th
 //   percentiles of those same monthly changes, weighted the same way;
+// - a month the daily log covers in full uses the money put away in it instead of
+//   the change between records: that leaves out AED → INR and market moves, so
+//   the pace is what was saved, not what the rate did;
 // - gaps between records are spread evenly over the months they cover;
 // - it starts from today's figure when given, not the last record, so whatever
 //   has happened since that record (a drop in the AED rate, a big spend) counts.
@@ -27,8 +30,8 @@ export interface ProjectedPoint {
 export interface Projection {
   /** where the projection starts: today's figure, or else the latest record */
   from: { month: number; value: number; today: boolean };
-  /** what the pace is drawn from */
-  basis: { months: number; typical: number; slow: number; fast: number };
+  /** what the pace is drawn from: `months` months, `putAway` of them from the daily log */
+  basis: { months: number; putAway: number; typical: number; slow: number; fast: number };
   points: ProjectedPoint[];
   /** the next round figure the pace reaches within three years */
   milestone: { value: number; month: number; ahead: number } | null;
@@ -72,29 +75,39 @@ function stepFor(v: number): number {
   return v >= 5e7 ? 1e7 : v >= 1e7 ? 5e6 : v >= 1e6 ? 1e6 : 1e5;
 }
 
+const keyOf = (index: number) => `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+const indexOf = (key: string) => { const [y, m] = key.split('-').map(Number); return y * 12 + m - 1; };
+
 /**
  * The next `horizon` months at the recent pace, from records of month and net
  * worth (oldest first), counted on from `now` (today's date and figure) when
- * given, else from the latest record. Null until there are enough months to
- * judge a pace by.
+ * given, else from the latest record. `putAway` is money put away in the months
+ * the daily log covers in full (yyyy-mm), used in place of those records. Null
+ * until there are enough months to judge a pace by.
  */
-export function project(records: { month?: unknown; networth?: unknown }[], horizon = 12, now: { month: number; value: number } | null = null): Projection | null {
+export function project(
+  records: { month?: unknown; networth?: unknown }[], horizon = 12,
+  now: { month: number; value: number } | null = null, putAway: ReadonlyMap<string, number> = new Map(),
+): Projection | null {
   const pts = records.filter((r): r is { month: number; networth: number } => isNum(r.month) && isNum(r.networth));
-  if (pts.length < MIN_MONTHS + 1) return null;
+  if (!pts.length) return null;
 
-  // Change per month between consecutive records, over the last year of them
-  const recent = pts.slice(-(WINDOW + 1));
-  const perMonth: number[] = [];
-  for (let i = 1; i < recent.length; i++) {
-    const gap = monthIndex(recent[i].month) - monthIndex(recent[i - 1].month);
+  // Change in each month between consecutive records, a gap spread over its months
+  const byMonth = new Map<number, number>();
+  for (let i = 1; i < pts.length; i++) {
+    const gap = monthIndex(pts[i].month) - monthIndex(pts[i - 1].month);
     if (gap <= 0) continue;
-    const each = (recent[i].networth - recent[i - 1].networth) / gap;
-    for (let k = 0; k < gap; k++) perMonth.push(each);
+    const each = (pts[i].networth - pts[i - 1].networth) / gap;
+    for (let k = 0; k < gap; k++) byMonth.set(monthIndex(pts[i].month) - k, each);
   }
-  const window = perMonth.slice(-WINDOW);
-  if (window.length < MIN_MONTHS) return null;
+  // Money put away, where the log has it, in their place (and after the last record)
+  for (const [key, v] of putAway) if (isNum(v)) byMonth.set(indexOf(key), v);
+  const months = [...byMonth.keys()].sort((a, b) => a - b).slice(-WINDOW);
+  if (months.length < MIN_MONTHS) return null;
+  const latest = months.at(-1)!;
   // the latest month weighs 1, three months before it ½, six before ¼ …
-  const changes = window.map((v, i) => ({ v, w: 0.5 ** ((window.length - 1 - i) / HALF_LIFE) }));
+  const changes = months.map((m) => ({ v: byMonth.get(m)!, w: 0.5 ** ((latest - m) / HALF_LIFE) }));
+  const fromLog = months.filter((m) => putAway.has(keyOf(m))).length;
 
   const typical = weightedQuantile(changes, 0.5);
   const slow = weightedQuantile(changes, 0.25);
@@ -114,5 +127,5 @@ export function project(records: { month?: unknown; networth?: unknown }[], hori
     if (ahead <= 36) milestone = { value, ahead, month: addMonths(last.month, ahead) };
   }
 
-  return { from: { month: last.month, value: last.networth, today }, basis: { months: changes.length, typical, slow, fast }, points, milestone };
+  return { from: { month: last.month, value: last.networth, today }, basis: { months: changes.length, putAway: fromLog, typical, slow, fast }, points, milestone };
 }
