@@ -1285,13 +1285,13 @@ withFixture('the AED → INR column: added beside Monthly Trend, a formula on ea
 });
 
 /** The demo's Monthly Trend rebuilt the way a sheet kept in dirhams lays it out: AED typed, rupees worked out */
-function aedTrend(f: Fixture): Fixture {
+function aedTrend(f: Fixture, headers = ['Net Worth\n(AED)', 'Savings MoM\n(AED, excl. FX)', 'AED →\nINR']): Fixture {
   const old = f.values['Monthly Trend'];
   const head = old.findIndex((r) => r?.includes('Savings (MoM)'));
   const rows = old.slice(head + 1).filter((r) => typeof r?.[0] === 'number' && typeof r?.[1] === 'number');
   const rate = 23;
   const V: unknown[][] = [['Monthly Net Worth Trend'], [], [],
-    ['Month', 'Net Worth\n(AED)', 'Savings MoM\n(AED, excl. FX)', 'Note', 'Crore', 'AED →\nINR', 'Net Worth (INR)', 'Savings MoM\n(INR)',
+    ['Month', headers[0], headers[1], 'Note', 'Crore', headers[2], 'Net Worth (INR)', 'Savings MoM\n(INR)',
       '', '', '', '', '', '', '', '', '', 'Month', 'Net Worth (Rs Cr)', '', 'Month', 'Savings (MoM)']];
   const F: unknown[][] = V.map((r) => [...r]);
   rows.forEach((r, i) => {
@@ -1305,8 +1305,11 @@ function aedTrend(f: Fixture): Fixture {
   return { ...f, values: { ...f.values, 'Monthly Trend': V as never }, formulas: { ...f.formulas, 'Monthly Trend': F as never } };
 }
 
-withFixture('a Monthly Trend kept in dirhams: read from its own columns, a snapshot asks for AED', async () => {
-  const f = aedTrend(fixture());
+for (const [name, headers] of [
+  ['AED in the headers', undefined],
+  ['plain headers, the rupees marked (INR)', ['Net Worth', 'Savings MoM', 'AED/INR']],
+] as const) withFixture(`a Monthly Trend kept in dirhams, ${name}: read from its own columns, a snapshot asks for AED`, async () => {
+  const f = aedTrend(fixture(), headers ? [...headers] : undefined);
   const demo = new DemoSheets(f);
   const { model, data } = await loadAll(demo);
   const t = model.tables.trend!;

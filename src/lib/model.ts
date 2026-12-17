@@ -34,7 +34,10 @@ export interface Spec<F extends string = string> {
   end: RegExp | null;
   headers: Record<F, string>;
   optionalHeaders?: Record<string, string>;
-  /** looser matches for optional headers people word their own way, tried when the exact text isn't there */
+  /**
+   * looser matches for optional headers people word their own way, tried when the exact text isn't
+   * there. For a required header the alias is the more specific wording, and wins where it's present.
+   */
   aliases?: Record<string, RegExp>;
   /** a sheet without this section still loads */
   optional?: boolean;
@@ -59,11 +62,13 @@ export const SPECS = {
     tab: 'Monthly Trend', anchor: 'savings', key: ['month'], end: null,
     headers: { month: 'Month', networth: 'Net Worth', savings: 'Savings (MoM)', note: 'Note' },
     // the AED → INR rate on each row's date, once the app has added the column
-    optionalHeaders: { aedInr: 'AED → INR' },
-    // A sheet kept in dirhams: Net Worth (AED) typed, Net Worth (INR) worked out at each month's rate
+    optionalHeaders: { aedInr: 'AED → INR', networthAed: 'Net Worth (AED)', savingsAed: 'Savings MoM (AED)' },
+    // A sheet kept in dirhams: Net Worth (AED) typed, Net Worth (INR) worked out at each month's rate.
+    // Where there's a Net Worth (INR), a plain Net Worth or Savings MoM beside it is the AED one.
     aliases: {
       networth: /^net\s+worth\s*\(inr\)$/i, savings: /^savings\s+mom\s*\(inr\)$/i,
-      networthAed: /^net\s+worth\s*\(aed\)$/i, savingsAed: /^savings\s+mom\s*\(aed/i,
+      networthAed: /^net\s+worth(\s*\(aed\))?$/i, savingsAed: /^savings\s+mom(\s*\(aed[^)]*\))?$/i,
+      aedInr: /^aed\s*(→|\/|to)\s*inr$/i,
     },
   }),
   mf: spec({
@@ -313,20 +318,26 @@ export function rowKey(s: Spec, rec: Record<string, unknown>): string {
 
 export function locateTable(grid: Grid, s: Spec): Table {
   const want = Object.fromEntries(Object.entries(s.headers).map(([f, h]) => [f, norm(h)])) as Record<string, string>;
-  // A header as named, or worded another way where the spec allows it
-  const named = (field: string, v: unknown) =>
-    norm(v) === want[field] || (typeof v === 'string' && !!s.aliases?.[field]?.test(v.trim()));
+  // A required header in its more specific wording, where the spec has one, or as named
+  const aliased = (field: string, v: unknown) => typeof v === 'string' && !!s.aliases?.[field]?.test(v.trim());
+  const named = (field: string, v: unknown) => norm(v) === want[field];
   for (let r = 0; r < grid.length; r++) {
     const row = grid[r] ?? [];
-    const anchorCol = row.findIndex((v) => named(s.anchor, v));
+    const firstOf = (field: string) => { const c = row.findIndex((v) => aliased(field, v)); return c >= 0 ? c : row.findIndex((v) => named(field, v)); };
+    const anchorCol = firstOf(s.anchor);
     if (anchorCol < 0) continue;
 
-    const nearest = (h: string, field?: string) => {
+    const closest = (hit: (v: unknown) => boolean) => {
       let best = -1;
       row.forEach((v, c) => {
-        if ((field ? named(field, v) : norm(v) === h) && (best < 0 || Math.abs(c - anchorCol) < Math.abs(best - anchorCol))) best = c;
+        if (hit(v) && (best < 0 || Math.abs(c - anchorCol) < Math.abs(best - anchorCol))) best = c;
       });
       return best;
+    };
+    const nearest = (h: string, field?: string) => {
+      if (!field) return closest((v) => norm(v) === h);
+      const c = closest((v) => aliased(field, v));
+      return c >= 0 ? c : closest((v) => named(field, v));
     };
     const cols: Record<string, number> = {};
     let ok = true;
