@@ -1,9 +1,10 @@
 import type { PointerEvent } from 'react';
 import { useElementWidth } from '../../hooks/useElementWidth';
-import { cr, fmtMonth, isNum, moneyTick } from '../../lib/format';
+import { fmtMonth, isNum } from '../../lib/format';
 import type { RowOf } from '../../lib/model';
 import { axisTicks } from './PriceChart';
 import { RangePicker, Readout, inRange, svgX, useScrub, type Range } from './range';
+import { UNITS, type Unit } from './unit';
 
 const H = 190;
 const P = { t: 10, r: 12, b: 24, l: 50 };
@@ -17,9 +18,11 @@ interface Props {
   range: Range;
   ranges: Range[];
   onRange: (r: Range) => void;
+  /** the currency the series is in */
+  unit?: Unit;
 }
 
-export function ChangeChart({ series, range, ranges, onRange }: Props) {
+export function ChangeChart({ series, range, ranges, onRange, unit = UNITS['₹'] }: Props) {
   const [ref, W] = useElementWidth<HTMLDivElement>();
   const pts = inRange(series.filter((d) => isNum(d.month) && isNum(d.savings)) as Point[], range, 'after');
 
@@ -47,7 +50,7 @@ export function ChangeChart({ series, range, ranges, onRange }: Props) {
       {h && (
         <Readout
           label={at >= 0 ? fmtMonth(h.month) : `${fmtMonth(h.month)} · latest`}
-          value={<span className={h.savings >= 0 ? 'text-good' : 'text-bad'}>{`${h.savings >= 0 ? '+' : ''}${cr(h.savings)}`}</span>}
+          value={<span className={h.savings >= 0 ? 'text-good' : 'text-bad'}>{`${h.savings >= 0 ? '+' : ''}${unit.fmt(h.savings)}`}</span>}
           note={h.note}
           noteRow={pts.some((d) => d.note)}
           picker={<RangePicker ranges={ranges} value={range} onChange={onRange} />}
@@ -59,7 +62,7 @@ export function ChangeChart({ series, range, ranges, onRange }: Props) {
             {axis.map((v) => (
               <g key={v}>
                 <line className={v === 0 ? 'base' : 'grid'} x1={P.l} x2={P.l + iw} y1={Y(v)} y2={Y(v)} />
-                <text className="tick" x={P.l - 8} y={Y(v) + 4} textAnchor="end">{moneyTick(v)}</text>
+                <text className="tick" x={P.l - 8} y={Y(v) + 4} textAnchor="end">{unit.tick(v)}</text>
               </g>
             ))}
             {at >= 0 && <rect className="col" x={P.l + at * slot} y={P.t} width={slot} height={ih} />}

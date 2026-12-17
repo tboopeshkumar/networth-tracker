@@ -17,7 +17,7 @@ import { JEWELLERY_TAB, readJewellery } from '../src/lib/jewellery';
 import { editorFor } from '../src/lib/editors';
 import { feedRateFor, readRatesFeed } from '../src/lib/ratesFeed';
 import { readBrokerFeed } from '../src/lib/brokerFeed';
-import { buildModel, parseRef, totalDrift, TABS, type Row } from '../src/lib/model';
+import { buildModel, parseRef, totalDrift, TABS, type Row, type TrendRow } from '../src/lib/model';
 import { makeLinker } from '../src/lib/links';
 import { withNpsSchemes, withoutBankClosed, withoutFundUnits, withoutNpsSchemes, withUnitsOnFunds } from './layouts';
 import { buildViews, jewelleryByLocation } from '../src/components/dashboard/holdingViews';
@@ -1247,4 +1247,39 @@ test('projection: months the daily log covers use the money put away, not the ch
   assert.equal(after.basis.putAway, 3);
   // without the log: the swings decide it
   assert.equal(project(rows)!.basis.putAway, 0);
+});
+
+withFixture('the AED → INR column: added beside Monthly Trend, a formula on each row, copied to a new snapshot', async () => {
+  const { planTrendRates, aedInrOn } = await import('../src/lib/writer');
+  const demo = new DemoSheets(fixture());
+  const { model, data } = await loadAll(demo);
+  const t = model.tables.trend;
+  assert.equal(t.cols.aedInr, undefined);
+  const plan = planTrendRates(model, data);
+  assert.equal(plan.ops.length, model.rows.trend.length + 1);
+  await execute(demo, plan);
+
+  const { model: m2, data: d2 } = await loadAll(demo);
+  const col = m2.tables.trend.cols.aedInr;
+  assert.ok(col !== undefined && col > t.maxCol, 'a new column past the table');
+  assert.deepEqual(m2.rows.trend.map((r) => [r.month, r.networth]), model.rows.trend.map((r) => [r.month, r.networth]), 'every record as it was');
+  for (const r of m2.rows.trend) {
+    assert.equal(d2.formulas['Monthly Trend'][r._row][col], aedInrOn(`A${r._row + 1}`));
+    const rate = (r as TrendRow).aedInr;
+    assert.ok(typeof rate === 'number' && rate > 15 && rate < 35, 'the demo fills a rate');
+  }
+  // nothing else in the tab moved
+  d2.formulas['Monthly Trend'].forEach((row, i) => row.forEach((f, c) => {
+    if (c !== col) assert.equal(f, data.formulas['Monthly Trend'][i]?.[c] ?? '', `${i},${c}`);
+  }));
+  // a second time: refused
+  assert.throws(() => planTrendRates(m2, d2), /already has/);
+
+  // a new snapshot gets the formula, pointing at its own date
+  const prev = m2.rows.trend.at(-1)!;
+  await execute(demo, planInsert(m2, 'trend', { month: V.date(n0(prev.month) + 30), networth: V.number(n0(prev.networth)) }, {}, 'Snapshot'));
+  const { model: m3, data: d3 } = await loadAll(demo);
+  const row = m3.rows.trend.at(-1)!;
+  assert.equal(d3.formulas['Monthly Trend'][row._row][col], aedInrOn(`A${row._row + 1}`));
+  assert.ok(typeof (row as TrendRow).aedInr === 'number');
 });

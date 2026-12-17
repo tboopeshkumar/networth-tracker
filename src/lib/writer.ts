@@ -50,7 +50,9 @@ export type Target =
   | { kind: 'row'; id: TableId; key: string; field: string }
   | { kind: 'cell'; path: string[] }
   /** a table's total row, in the given field's column */
-  | { kind: 'total'; id: TableId; field: string };
+  | { kind: 'total'; id: TableId; field: string }
+  /** a cell by its place in a tab (0-based), for filling a column the app adds */
+  | { kind: 'grid'; tab: string; row: number; col: number };
 
 export interface ExecContext { insertAt: number | null; model: Model }
 
@@ -166,7 +168,11 @@ export async function loadAll(backend: SheetsBackend): Promise<Loaded> {
 
 interface Resolved { tab: string; row: number; col: number; value: Cell | undefined }
 
-function resolve(model: Model, target: Target): Resolved | null {
+function resolve(model: Model, data: SheetData, target: Target): Resolved | null {
+  if (target.kind === 'grid') {
+    if (!data.values[target.tab]) return null;
+    return { tab: target.tab, row: target.row, col: target.col, value: data.values[target.tab][target.row]?.[target.col] ?? '' };
+  }
   if (target.kind === 'total') {
     const tbl = tableOf(model, target.id);
     if (!tbl || tbl.totalRow === null) return null;
@@ -232,7 +238,7 @@ export async function execute(backend: SheetsBackend, plan: Plan): Promise<{ req
   const sets: (SetOp & { at: Resolved })[] = [];
   for (const op of plan.ops) {
     if (op.type !== 'set') continue;
-    const at = resolve(model, op.target);
+    const at = resolve(model, data, op.target);
     if (!at) { problems.push(`${op.where}: row or cell not found any more`); continue; }
     if (!same(at.value, op.expect)) {
       problems.push(`${op.where}: you saw ${fmtRaw(op.expect)}, the sheet now has ${fmtRaw(at.value)}`);
@@ -524,4 +530,49 @@ export function planMetalPurchase(
       { where: 'Summary · Quantity', a1: a1(sum.tab, sum.qty.row ?? 0, sum.qty.col), before: shown(sum.qty.value), after: after(sum.qty.value, added('qty'), 2) },
     ],
   });
+}
+
+/** AED → INR on a date, from Google Finance: the last close in the week up to it (AED is pegged to the dollar) */
+export const aedInrOn = (dateCell: string) =>
+  `=LET(t,GOOGLEFINANCE("CURRENCY:USDINR","price",${dateCell}-7,${dateCell}),INDEX(t,ROWS(t),2)/3.6725)`;
+
+/**
+ * Add an AED → INR column to Monthly Trend, in the first empty column past the
+ * table: its header, and on every row a formula looking up the rate on that
+ * row's date. A new snapshot copies the formula from the row above.
+ */
+export function planTrendRates(model: Model, data: SheetData): Plan {
+  const tbl = tableOf(model, 'trend');
+  if (!tbl) throw new Error('The Monthly Trend table is no longer in the sheet. Refresh and try again.');
+  if (tbl.cols.aedInr !== undefined) throw new Error('Monthly Trend already has an AED → INR column.');
+  const tab = tbl.spec.tab;
+  const grid = data.values[tab] ?? [];
+  const rows = rowsOf(model, 'trend');
+  const blank = (v: unknown) => v === '' || v === null || v === undefined;
+  // the first column past the table that's empty from the header down through the last row
+  let col = tbl.maxCol + 1;
+  while (!(blank(grid[tbl.headerRow]?.[col]) && rows.every((r) => blank(grid[r._row]?.[col])))) col++;
+  const header = (tbl.spec.optionalHeaders as Record<string, string>).aedInr;
+  const month = tbl.cols.month;
+  const cellOf = (r: number, c: number) => `${colLetter(c)}${r + 1}`;
+  const title = 'Add the AED → INR rate to Monthly Trend';
+  return {
+    title,
+    changes: [
+      { where: 'New column header', a1: a1(tab, tbl.headerRow, col), before: '—', after: header },
+      ...(rows.length ? [{
+        where: `Rate on each row's date (${rows.length} rows)`,
+        a1: `${a1(tab, rows[0]._row, col)}:${cellOf(rows.at(-1)!._row, col)}`,
+        before: '—',
+        after: aedInrOn(cellOf(rows[0]._row, month)),
+      }] : []),
+    ],
+    ops: [
+      { type: 'set', where: `${tab} › ${header}`, target: { kind: 'grid', tab, row: tbl.headerRow, col }, expect: '', value: V.string(header) },
+      ...rows.map((r): SetOp => ({
+        type: 'set', where: `${tab} › ${header} (${String(r._row + 1)})`, target: { kind: 'grid', tab, row: r._row, col }, expect: '',
+        value: V.formula(aedInrOn(cellOf(r._row, month))),
+      })),
+    ],
+  };
 }

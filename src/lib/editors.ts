@@ -8,7 +8,7 @@ import {
 } from './model';
 import type { SheetData } from './sheets';
 import {
-  V, planCellEdit, planInsert, planMetalPurchase, planRemove, planReorder, planRowEdit,
+  V, planCellEdit, planInsert, planMetalPurchase, planRemove, planReorder, planRowEdit, planTrendRates,
   type CellRefLike, type CellValue, type Change, type Edit, type ExecContext, type Plan, type SetOp,
 } from './writer';
 
@@ -54,7 +54,9 @@ export type EditRequest =
   | { kind: 'add'; id: AddableId | LedgerId | JewelId }
   | { kind: 'link'; sheet: string }
   | { kind: 'remove'; id: RemovableRow | LedgerId; key: string }
-  | { kind: 'reorder'; id: ReorderableId; keys: string[] };
+  | { kind: 'reorder'; id: ReorderableId; keys: string[] }
+  /** add the AED → INR rate column to Monthly Trend */
+  | { kind: 'trendRates' };
 
 /** Tables whose rows can be put in a chosen order, which is kept in the sheet itself. */
 export type ReorderableId = 'bankInr' | 'bankAed' | 'mf' | 'equity';
@@ -863,6 +865,12 @@ export function editorFor(model: Model, data: SheetData, req: EditRequest): Edit
     case 'add': return addEditor(model, data, req.id);
     case 'link': return linkEditor(model, req.sheet);
     case 'reorder': return reorderEditor(model, req.id, req.keys);
+    case 'trendRates': return {
+      title: 'Show net worth in AED',
+      hint: 'Adds an AED → INR column to Monthly Trend, beside your records. Each row gets a formula that looks up the rate on its date from Google Finance, so the app can show your net worth and monthly change in AED. Your figures stay as they are, and a new snapshot copies the formula from the row above.',
+      fields: [],
+      build: () => ({ plan: planTrendRates(model, data), warn: [] }),
+    };
     case 'remove': return removeEditor(model, req.id, rowsOf(model, req.id).find((r) => r._key === req.key));
   }
 }

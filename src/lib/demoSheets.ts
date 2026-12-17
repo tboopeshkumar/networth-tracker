@@ -21,8 +21,8 @@ export function shiftRows(formula: string, delta: number): string {
       (str ?? `${cAbs}${col}${rAbs}${rAbs ? row : Number(row) + delta}`));
 }
 
-/** + - * / ( ) over numbers and same-sheet refs. No eval. */
-function evalSimple(formula: string, grid: Grid): Cell {
+/** + - * / ( ) over numbers and same-sheet refs. No eval. Null for anything else (EDATE, SUM…). */
+function evalSimple(formula: string, grid: Grid): Cell | null {
   const toks = formula.slice(1).match(/\$?[A-Z]{1,3}\$?\d+|\d+(?:\.\d+)?|[+\-*/()]|\S/g) ?? [];
   let i = 0;
   const fail = () => { throw new Error('unsupported'); };
@@ -40,10 +40,27 @@ function evalSimple(formula: string, grid: Grid): Cell {
   const sum = (): number => { let v = prod(); while (toks[i] === '+' || toks[i] === '-') v = toks[i++] === '+' ? v + prod() : v - prod(); return v; };
   try {
     const v = sum();
-    return i === toks.length && Number.isFinite(v) ? v : '';
+    return i === toks.length && Number.isFinite(v) ? v : null;
   } catch {
-    return '';
+    return null;
   }
+}
+
+/**
+ * The AED → INR rate Google Finance would give for a date, for the demo only:
+ * from Rates History where it reaches back that far, before that a rough yearly
+ * average, so the demo's AED view has something sensible to show.
+ */
+function demoAedInr(formula: string, grid: Grid, history: Grid | undefined): Cell {
+  const m = /GOOGLEFINANCE\("CURRENCY:USDINR","price",\$?([A-Z]{1,3})\$?(\d+)-7/.exec(formula);
+  if (!m) return '';
+  const day = grid[Number(m[2]) - 1]?.[colIndex(m[1])];
+  if (typeof day !== 'number') return '';
+  const iso = new Date(Date.UTC(1899, 11, 30) + day * 864e5).toISOString().slice(0, 10);
+  const logged = (history ?? []).filter((r) => typeof r?.[0] === 'string' && r[0] <= iso && typeof r[1] === 'number').at(-1);
+  if (logged) return logged[1] as number;
+  const year = Number(iso.slice(0, 4));
+  return ({ 2022: 21.6, 2023: 22.5, 2024: 22.8, 2025: 23.6, 2026: 24.6 } as Record<number, number>)[year] ?? 22.5;
 }
 
 export class DemoSheets implements SheetsBackend {
@@ -186,6 +203,11 @@ export class DemoSheets implements SheetsBackend {
       fg[r][c] = v;
       vg[r][c] = v;
     }
-    fg[r].forEach((v, i) => { if (isFormula(v)) vg[r][i] = evalSimple(v, vg); });
+    // Formulas it can't work out keep the value they had (a just-written one has none)
+    fg[r].forEach((v, i) => {
+      if (!isFormula(v)) return;
+      const out = v.includes('GOOGLEFINANCE') ? demoAedInr(v, vg, this.f.values['Rates History']) : evalSimple(v, vg);
+      if (out !== null) vg[r][i] = out;
+    });
   }
 }

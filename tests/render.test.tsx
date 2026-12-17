@@ -201,6 +201,7 @@ test('with NPS scheme holdings, contributions are edited in the NPS section, not
 test('hiding balances: amounts are recognised in every form the app prints them, rates and plain numbers are not', () => {
   for (const s of ['₹5,000', '-₹72,667', '+₹8.45 L', '−$120', '$1,234', 'AED 9,500', 'AED −40', 'USD 12', '8.5 Cr', '12 L', '120 AED'])
     assert.ok(MONEY.test(s), s);
+  for (const s of ['AED 3.21M', '1.5M', '500K']) assert.ok(MONEY.test(s), s);
   for (const s of ['58.0%', '25.3212', '12.345 g', '3 s', 'AED → INR', 'AED / g', 'Nov \'26', 'Liquid', '16 lines'])
     assert.ok(!MONEY.test(s), s);
 });
@@ -211,6 +212,7 @@ test('hiding balances: amounts become a fixed row of dots, currency and sign kep
     ['−$120', '−$•••••'], ['AED 9,500', 'AED •••••'], ['AED −40', 'AED −•••••'], ['120 AED', '••••• AED'],
     ['8.5 Cr', '•••••'], ['12 L', '•••••'],
     ['16 lines · ₹78.46 Cr', '16 lines · ₹•••••'], ['Low AED 1.25 · High AED 3.50', 'Low AED ••••• · High AED •••••'],
+    ['AED 3.21M', 'AED •••••'], ['-AED 45.6K', '-AED •••••'], ['1.5M', '•••••'],
   ];
   for (const [s, want] of cases) assert.equal(maskText(s), want, s);
   // A number printed apart from its currency, AED {amount} in JSX, is hidden only beside one

@@ -33,6 +33,27 @@ export function moneyTick(v: number): string {
   return `${s}${f(a)}`;
 }
 
+/** Compact dirhams: AED 3.21M, AED 456K, AED 950 */
+export function aedShort(n: unknown): string {
+  if (!isNum(n)) return '—';
+  const sign = n < 0 ? '-' : '';
+  const a = Math.abs(n);
+  if (a >= 1e6) return `${sign}AED ${(a / 1e6).toFixed(2)}M`;
+  if (a >= 1e3) return `${sign}AED ${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}K`;
+  return `${sign}AED ${Math.round(a)}`;
+}
+
+/** A chart axis label in dirhams, without the AED: 0, 500K, 1.5M. */
+export function aedTick(v: number): string {
+  if (v === 0) return '0';
+  const a = Math.abs(v);
+  const s = v < 0 ? '−' : '';
+  const f = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (a >= 1e6) return `${s}${f(a / 1e6)}M`;
+  if (a >= 1e3) return `${s}${f(a / 1e3)}K`;
+  return `${s}${f(a)}`;
+}
+
 /** Full Indian form: ₹8,31,37,403 */
 export const inr = (n: unknown): string => (isNum(n) ? `₹${Math.round(n).toLocaleString('en-IN')}` : '—');
 

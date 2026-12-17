@@ -70,8 +70,13 @@ export function weightedQuantile(items: { v: number; w: number }[], q: number): 
   return sorted.at(-1)!.v;
 }
 
-/** A round step for milestones at this size: whole crores from 5 Cr, half crores from 1 Cr, then 10 lakhs, then lakhs. */
-function stepFor(v: number): number {
+/**
+ * A round step for milestones at this size. In rupees: whole crores from 5 Cr,
+ * half crores from 1 Cr, then 10 lakhs, then lakhs. In dirhams: a million from
+ * 5M, half a million from 1M, then 100K, then 10K.
+ */
+function stepFor(v: number, unit: 'INR' | 'AED'): number {
+  if (unit === 'AED') return v >= 5e6 ? 1e6 : v >= 1e6 ? 5e5 : v >= 1e5 ? 1e5 : 1e4;
   return v >= 5e7 ? 1e7 : v >= 1e7 ? 5e6 : v >= 1e6 ? 1e6 : 1e5;
 }
 
@@ -88,6 +93,7 @@ const indexOf = (key: string) => { const [y, m] = key.split('-').map(Number); re
 export function project(
   records: { month?: unknown; networth?: unknown }[], horizon = 12,
   now: { month: number; value: number } | null = null, putAway: ReadonlyMap<string, number> = new Map(),
+  unit: 'INR' | 'AED' = 'INR',
 ): Projection | null {
   const pts = records.filter((r): r is { month: number; networth: number } => isNum(r.month) && isNum(r.networth));
   if (!pts.length) return null;
@@ -121,7 +127,7 @@ export function project(
 
   let milestone: Projection['milestone'] = null;
   if (typical > 0 && last.networth > 0) {
-    const step = stepFor(last.networth);
+    const step = stepFor(last.networth, unit);
     const value = (Math.floor(last.networth / step) + 1) * step;
     const ahead = Math.ceil((value - last.networth) / typical);
     if (ahead <= 36) milestone = { value, ahead, month: addMonths(last.month, ahead) };

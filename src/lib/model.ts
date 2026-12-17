@@ -58,6 +58,8 @@ export const SPECS = {
   trend: spec({
     tab: 'Monthly Trend', anchor: 'savings', key: ['month'], end: null,
     headers: { month: 'Month', networth: 'Net Worth', savings: 'Savings (MoM)', note: 'Note' },
+    // the AED → INR rate on each row's date, once the app has added the column
+    optionalHeaders: { aedInr: 'AED → INR' },
   }),
   mf: spec({
     tab: 'Mutual Funds', anchor: 'fund', key: ['fund', 'holder'], end: /^total/i,
@@ -187,6 +189,8 @@ export type Row<F extends string = string> = Record<F, Cell> & {
 
 export type RowOf<I extends SpecId> = Row<FieldsOf<(typeof SPECS)[I]>>;
 export type NetWorthRow = RowOf<'networth'> & { _src: CellSource | null };
+/** A Monthly Trend record, with the AED → INR rate on its date once the column is there */
+export type TrendRow = RowOf<'trend'> & { aedInr?: Cell };
 export type LedgerRow = Row<FieldsOf<typeof LEDGER>> & Partial<Record<'note' | 'detail' | 'interest', Cell>>;
 
 export interface Table {

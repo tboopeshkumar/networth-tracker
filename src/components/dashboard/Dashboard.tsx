@@ -4,9 +4,11 @@ import { runChecks } from '../../lib/checks';
 import type { Loaded } from '../../lib/writer';
 import { ChangeChart } from '../charts/ChangeChart';
 import { TrendChart } from '../charts/TrendChart';
-import { serialToIso, todaySerial } from '../../lib/format';
+import { isNum, n0, serialToIso, todaySerial } from '../../lib/format';
+import type { TrendRow } from '../../lib/model';
 import { putAwayByMonth } from '../../lib/savingRate';
-import { initialRange, rangesFor, rememberRange, type Range } from '../charts/range';
+import { RangePicker, initialRange, rangesFor, rememberRange, type Range } from '../charts/range';
+import { UNITS, rememberCurrency, storedCurrency, type ChartCurrency } from '../charts/unit';
 import { IconPlus } from '@tabler/icons-react';
 import { BTN, Card, type OnEdit } from '../ui';
 import { Allocation } from './Allocation';
@@ -48,6 +50,36 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
     m.delete(serialToIso(todaySerial()).slice(0, 7));
     return m;
   }, [model]);
+
+  // ₹ or AED for both monthly charts. In AED each record is taken at its own month's rate,
+  // from the AED → INR column the app adds to Monthly Trend
+  const rateNow = n0(model.cells.fxAedInr?.value);
+  const hasRates = model.tables.trend?.cols.aedInr !== undefined;
+  const rated = useMemo(() => (trend as TrendRow[]).filter((r) => isNum(r.month) && isNum(r.networth) && isNum(r.aedInr) && r.aedInr > 0), [trend]);
+  const [chosenCurrency, setChosenCurrency] = useState<ChartCurrency>(storedCurrency);
+  const pickCurrency = useCallback((c: ChartCurrency) => { setChosenCurrency(c); rememberCurrency(c); }, []);
+  const canAed = hasRates && rateNow > 0 && rated.length > 1;
+  const currency: ChartCurrency = canAed ? chosenCurrency : '₹';
+  const charts = useMemo(() => {
+    const aed = (r: TrendRow) => (r.networth as number) / (r.aedInr as number);
+    if (currency === 'AED') {
+      const series = rated.map((r, i) => ({ ...r, networth: aed(r), savings: i ? aed(r) - aed(rated[i - 1]) : '' }));
+      return {
+        series, pace: undefined, unit: UNITS.AED,
+        now: { month: todaySerial(), value: model.totals.invested / rateNow },
+        putAway: new Map([...putAway].map(([m, v]) => [m, v / rateNow])),
+      };
+    }
+    return {
+      series: trend, unit: UNITS['₹'], putAway,
+      // the pace from records taken at one rate, today's, so a rate swing isn't taken for saving
+      pace: canAed ? rated.map((r) => ({ ...r, networth: aed(r) * rateNow })) : undefined,
+      now: { month: todaySerial(), value: model.totals.invested },
+    };
+  }, [currency, rated, trend, putAway, rateNow, canAed, model.totals.invested]);
+  const currencySwitch = canAed
+    ? <RangePicker<ChartCurrency> ranges={['₹', 'AED']} value={currency} onChange={pickCurrency} label="Currency" />
+    : canEdit && !hasRates && <button type="button" className={BTN} onClick={() => onEdit({ kind: 'trendRates' })}>Show in AED</button>;
 
   // One range for both monthly charts, so their months line up; remembered on the device
   const ranges = useMemo(() => rangesFor(trend), [trend]);
@@ -108,14 +140,23 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
 
       <Card
         title="Net worth over time"
-        sub={`${trend.length} recorded months · tap a month to see it, ringed ones carry a note`}
-        action={canEdit && <button type="button" className={BTN} onClick={() => onEdit({ kind: 'add', id: 'trend' })}><IconPlus size={14} stroke={2} aria-hidden="true" />Snapshot</button>}
+        sub={`${trend.length} recorded months${currency === 'AED' ? ', in AED at each month’s rate' : ''} · tap a month to see it, ringed ones carry a note`}
+        action={(currencySwitch || canEdit) && (
+          <div className="flex items-center gap-2">
+            {currencySwitch}
+            {canEdit && <button type="button" className={BTN} onClick={() => onEdit({ kind: 'add', id: 'trend' })}><IconPlus size={14} stroke={2} aria-hidden="true" />Snapshot</button>}
+          </div>
+        )}
       >
         {/* The monthly records follow invested capital, so the projection starts from today's */}
-        <TrendChart series={trend} range={range} ranges={ranges} onRange={onRange} now={{ month: todaySerial(), value: model.totals.invested }} putAway={putAway} />
+        <TrendChart series={charts.series} range={range} ranges={ranges} onRange={onRange} now={charts.now} putAway={charts.putAway} pace={charts.pace} unit={charts.unit} />
       </Card>
-      <Card title="Month-on-month change" sub="Recorded saving or drawdown between entries">
-        <ChangeChart series={trend} range={range} ranges={ranges} onRange={onRange} />
+      <Card
+        title="Month-on-month change"
+        sub={currency === 'AED' ? 'Recorded saving or drawdown between entries, in AED at each month’s rate' : 'Recorded saving or drawdown between entries'}
+        action={canAed && currencySwitch}
+      >
+        <ChangeChart series={charts.series} range={range} ranges={ranges} onRange={onRange} unit={charts.unit} />
       </Card>
       {/* How much of each month's income was saved */}
       <SavingVsIncome model={model} />

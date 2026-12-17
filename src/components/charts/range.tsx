@@ -60,7 +60,7 @@ export function RangePicker<T extends string = Range>({ ranges, value, onChange,
 }) {
   if (ranges.length < 2) return null;
   return (
-    <div role="group" aria-label={label} className="inline-flex flex-none rounded-lg border border-line p-0.5 text-[11px] font-semibold">
+    <div role="group" aria-label={label} data-public className="inline-flex flex-none rounded-lg border border-line p-0.5 text-[11px] font-semibold">
       {ranges.map((r) => (
         <button
           key={r} type="button" aria-pressed={r === value} onClick={() => onChange(r)}
