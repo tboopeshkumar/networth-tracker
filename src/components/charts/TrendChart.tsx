@@ -13,12 +13,18 @@ const P = { t: 12, r: 12, b: 26, l: 50 };
 type Point = RowOf<'trend'> & { month: number; networth: number };
 
 const AHEAD_KEY = 'networth.projection';
-const HORIZON = 12;
-/** The months picked out under the chart */
-const MARKS = [3, 6, 9, 12];
+/** How far ahead the projection reaches, picked under the chart */
+export type Reach = 'Off' | '6M' | '1Y' | '3Y' | '5Y';
+const REACHES: Reach[] = ['Off', '6M', '1Y', '3Y', '5Y'];
+const MONTHS: Record<Reach, number> = { Off: 0, '6M': 6, '1Y': 12, '3Y': 36, '5Y': 60 };
+/** The months picked out as tiles, spread over each reach */
+export const MARKS: Record<Reach, number[]> = { Off: [], '6M': [1, 2, 3, 6], '1Y': [3, 6, 9, 12], '3Y': [6, 12, 24, 36], '5Y': [12, 24, 36, 60] };
 
-function storedAhead(): boolean {
-  try { return localStorage.getItem(AHEAD_KEY) !== 'off'; } catch { return true; }
+function storedReach(): Reach {
+  try {
+    const v = localStorage.getItem(AHEAD_KEY);
+    return v === 'off' ? 'Off' : REACHES.includes(v as Reach) ? (v as Reach) : '1Y';
+  } catch { return '1Y'; }
 }
 
 interface Props {
@@ -34,15 +40,13 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
   const pts = inRange(all, range);
 
   // Where it's heading at the recent pace, drawn past the last record when shown
-  const projection = useMemo(() => project(all, HORIZON), [series]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [ahead, setAhead] = useState(storedAhead);
-  const showAhead = (on: boolean) => {
-    setAhead(on);
-    try { localStorage.setItem(AHEAD_KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
+  const projection = useMemo(() => project(all, MONTHS['5Y']), [series]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [reach, setReach] = useState(storedReach);
+  const pickReach = (r: Reach) => {
+    setReach(r);
+    try { localStorage.setItem(AHEAD_KEY, r); } catch { /* private mode */ }
   };
-  // Drawn only as far ahead as the range looks back (6M → 6 months), so the future doesn't crowd out the past
-  const reach = range === '6M' ? 6 : HORIZON;
-  const proj = ahead && pts.length > 1 ? projection?.points.slice(0, reach) ?? [] : [];
+  const proj = pts.length > 1 ? projection?.points.slice(0, MONTHS[reach]) ?? [] : [];
   const n = pts.length + proj.length;
 
   const iw = Math.max(60, W - P.l - P.r);
@@ -132,11 +136,7 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
           </svg>
         )}
       </div>
-      {projection && pts.length > 1 && <Ahead projection={projection} on={ahead} onToggle={showAhead} onPick={(pt) => {
-        // further ahead than this range draws: widen it to one that does
-        if (pt.ahead > proj.length) onRange(ranges.includes('1Y') ? '1Y' : 'All');
-        scrub.select(pt.month);
-      }} picked={scrub.selected} />}
+      {projection && pts.length > 1 && <Ahead projection={projection} reach={reach} onReach={pickReach} onPick={(pt) => scrub.select(pt.month)} picked={scrub.selected} />}
       {notes.length > 0 && (
         <details className="mt-3 text-[13px]">
           <summary className="cursor-pointer select-none text-xs text-ink-3 hover:text-ink-2">Notes ({notes.length})</summary>
@@ -165,29 +165,27 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
  * with the range its slower and faster months would give, and the next round
  * figure. Tapping one shows that month on the chart.
  */
-function Ahead({ projection, on, onToggle, onPick, picked }: {
-  projection: Projection; on: boolean; onToggle: (on: boolean) => void; onPick: (point: ProjectedPoint) => void; picked: number | null;
+function Ahead({ projection, reach, onReach, onPick, picked }: {
+  projection: Projection; reach: Reach; onReach: (r: Reach) => void; onPick: (point: ProjectedPoint) => void; picked: number | null;
 }) {
   const { basis, milestone, points } = projection;
   const sign = (v: number) => `${v >= 0 ? '+' : ''}${cr(v)}`;
   const away = (k: number) => (k < 12 ? `${k} mo` : k % 12 ? `${Math.floor(k / 12)} yr ${k % 12} mo` : `${k / 12} yr`);
   return (
     <div className="mt-3 border-t border-line pt-3">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <span className="text-xs font-medium text-ink-2">Where it's heading</span>
-        <button type="button" className="cursor-pointer text-xs text-ink-3 hover:text-ink-2" aria-pressed={on} onClick={() => onToggle(!on)}>
-          {on ? 'Hide projection' : 'Show projection'}
-        </button>
+        <RangePicker ranges={REACHES} value={reach} onChange={onReach} label="Projection reach" />
       </div>
-      {on && (
+      {reach !== 'Off' && (
         <>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {MARKS.map((k) => points[k - 1]).filter(Boolean).map((pt) => (
+            {MARKS[reach].map((k) => points[k - 1]).filter(Boolean).map((pt) => (
               <button
                 key={pt.ahead} type="button" onClick={() => onPick(pt)}
                 className={cx('cursor-pointer rounded-lg border border-line px-3 py-2 text-left hover:bg-sunk', picked === pt.month && 'bg-sunk')}
               >
-                <div className="text-xs text-ink-3">{`+${pt.ahead} mo · ${fmtMonth(pt.month)}`}</div>
+                <div className="text-xs text-ink-3">{`+${away(pt.ahead)} · ${fmtMonth(pt.month)}`}</div>
                 <div className="text-sm font-semibold tabular-nums">{cr(pt.mid)}</div>
                 <div className="text-[11px] text-ink-3 tabular-nums">{`${cr(pt.low)} – ${cr(pt.high)}`}</div>
               </button>
