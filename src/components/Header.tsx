@@ -19,7 +19,6 @@ interface Props {
   updateReady?: boolean;
   /** resolves to whether the sheet was read */
   onRefresh: () => Promise<boolean>;
-  onSwitchSheet: () => void;
   onDisconnect: () => void;
   onSignOut: () => void;
   onExport: () => void;
@@ -61,7 +60,7 @@ function RefreshButton({ onRefresh }: { onRefresh: () => Promise<boolean> }) {
   );
 }
 
-export function Header({ sheetTitle, sheetUrl, email, canEdit, showActions, demo, updateReady, onRefresh, onSwitchSheet, onDisconnect, onSignOut, onExport, onImportCas }: Props) {
+export function Header({ sheetTitle, sheetUrl, email, canEdit, showActions, demo, updateReady, onRefresh, onDisconnect, onSignOut, onExport, onImportCas }: Props) {
   const menu = useRef<HTMLDetailsElement>(null);
   const pick = (fn: () => void) => () => {
     if (menu.current) menu.current.open = false;
@@ -142,7 +141,6 @@ export function Header({ sheetTitle, sheetUrl, email, canEdit, showActions, demo
                 Reload the app
                 {updateReady && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">New version</span>}
               </button>
-              {!demo && <button type="button" className={MENU_ITEM} onClick={pick(onSwitchSheet)}>Choose a different sheet</button>}
               {!demo && <button type="button" className={MENU_ITEM} onClick={pick(onDisconnect)}>Revoke Google access</button>}
               <button type="button" className={MENU_ITEM} onClick={pick(onSignOut)}>Sign out</button>
               <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-[11px] text-ink-3">

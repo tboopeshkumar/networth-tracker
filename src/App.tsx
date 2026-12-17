@@ -59,7 +59,6 @@ export function App() {
         updateReady={updateReady}
         // Refreshing the data is also a good moment to look for a newer app
         onRefresh={() => { checkNow(); return s.refresh(); }}
-        onSwitchSheet={s.switchSheet}
         onDisconnect={s.revoke}
         onSignOut={() => { setEditing(null); s.lock('Signed out.'); }}
         onExport={() => setExporting(true)}

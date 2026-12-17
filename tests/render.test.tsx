@@ -238,10 +238,11 @@ test('the header links to the sheet', async () => {
   try {
     const { Header } = await import('../src/components/Header');
     const props = { canEdit: true, showActions: true, demo: false, onRefresh: async () => true,
-      onSwitchSheet() {}, onDisconnect() {}, onSignOut() {}, onExport() {}, onImportCas() {} };
+      onDisconnect() {}, onSignOut() {}, onExport() {}, onImportCas() {} };
     const html = renderToStaticMarkup(<Header {...props} sheetTitle="Sheet" sheetUrl={sheetUrl('abc')} />);
     assert.ok(/<a href="https:\/\/docs\.google\.com\/spreadsheets\/d\/abc\/edit" target="_blank" rel="noopener noreferrer"[^>]*>Open in Google Sheets/.test(html));
     assert.ok(/aria-label="Hide balances"/.test(html), 'the hide-balances switch');
+    assert.ok(!html.includes('Choose a different sheet'), 'one sheet for now: no switching from the menu');
     // One circular arrow in the bar, Refresh (the sheet); reloading the app is a menu item
     assert.ok(!html.includes('aria-label="Reload the app"'));
     assert.ok(/<button[^>]*>Reload the app<\/button>/.test(html) && !html.includes('New version'));
