@@ -60,6 +60,11 @@ export const SPECS = {
     headers: { month: 'Month', networth: 'Net Worth', savings: 'Savings (MoM)', note: 'Note' },
     // the AED → INR rate on each row's date, once the app has added the column
     optionalHeaders: { aedInr: 'AED → INR' },
+    // A sheet kept in dirhams: Net Worth (AED) typed, Net Worth (INR) worked out at each month's rate
+    aliases: {
+      networth: /^net\s+worth\s*\(inr\)$/i, savings: /^savings\s+mom\s*\(inr\)$/i,
+      networthAed: /^net\s+worth\s*\(aed\)$/i, savingsAed: /^savings\s+mom\s*\(aed/i,
+    },
   }),
   mf: spec({
     tab: 'Mutual Funds', anchor: 'fund', key: ['fund', 'holder'], end: /^total/i,
@@ -189,8 +194,8 @@ export type Row<F extends string = string> = Record<F, Cell> & {
 
 export type RowOf<I extends SpecId> = Row<FieldsOf<(typeof SPECS)[I]>>;
 export type NetWorthRow = RowOf<'networth'> & { _src: CellSource | null };
-/** A Monthly Trend record, with the AED → INR rate on its date once the column is there */
-export type TrendRow = RowOf<'trend'> & { aedInr?: Cell };
+/** A Monthly Trend record, with the AED → INR rate on its date once the column is there, and its AED figures where the sheet keeps them */
+export type TrendRow = RowOf<'trend'> & { aedInr?: Cell; networthAed?: Cell; savingsAed?: Cell };
 export type LedgerRow = Row<FieldsOf<typeof LEDGER>> & Partial<Record<'note' | 'detail' | 'interest', Cell>>;
 
 export interface Table {
@@ -308,22 +313,25 @@ export function rowKey(s: Spec, rec: Record<string, unknown>): string {
 
 export function locateTable(grid: Grid, s: Spec): Table {
   const want = Object.fromEntries(Object.entries(s.headers).map(([f, h]) => [f, norm(h)])) as Record<string, string>;
+  // A header as named, or worded another way where the spec allows it
+  const named = (field: string, v: unknown) =>
+    norm(v) === want[field] || (typeof v === 'string' && !!s.aliases?.[field]?.test(v.trim()));
   for (let r = 0; r < grid.length; r++) {
     const row = grid[r] ?? [];
-    const anchorCol = row.findIndex((v) => norm(v) === want[s.anchor]);
+    const anchorCol = row.findIndex((v) => named(s.anchor, v));
     if (anchorCol < 0) continue;
 
-    const nearest = (h: string) => {
+    const nearest = (h: string, field?: string) => {
       let best = -1;
       row.forEach((v, c) => {
-        if (norm(v) === h && (best < 0 || Math.abs(c - anchorCol) < Math.abs(best - anchorCol))) best = c;
+        if ((field ? named(field, v) : norm(v) === h) && (best < 0 || Math.abs(c - anchorCol) < Math.abs(best - anchorCol))) best = c;
       });
       return best;
     };
     const cols: Record<string, number> = {};
     let ok = true;
     for (const [field, h] of Object.entries(want)) {
-      const c = nearest(h);
+      const c = nearest(h, field);
       if (c < 0) { ok = false; break; }
       cols[field] = c;
     }

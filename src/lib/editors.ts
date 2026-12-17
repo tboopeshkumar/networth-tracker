@@ -1,7 +1,7 @@
 // What each edit/add dialog asks for, and how its answers become a write plan.
 // Pure: the dialog component renders these and never builds plans itself.
 
-import { a1, fmtDate, inr, isNum, isoToSerial, num, todaySerial, type Cell } from './format';
+import { a1, fmtDate, inr, isNum, isoToSerial, n0, num, todaySerial, type Cell } from './format';
 import {
   AS_OF_LABEL, isFormula, isJewelId, isLedgerId, rowsOf, tableOf,
   type JewelId, type LedgerId, type Model, type Row, type SpecId, type SummaryId, type TableId,
@@ -709,12 +709,21 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
         number('rate', 'Rate %', ''),
         text('ref', 'Reference', ''),
       ]);
-    case 'trend':
+    case 'trend': {
+      // A sheet kept in dirhams types Net Worth (AED) and works out the rupees: ask for what it types
+      const tbl = tableOf(model, 'trend');
+      const above = tbl ? data.formulas[tbl.spec.tab]?.[tbl.lastRow] ?? [] : [];
+      const rate = n0(model.cells.fxAedInr?.value);
+      const inAed = !!tbl && tbl.cols.networthAed !== undefined && rate > 0
+        && isFormula(above[tbl.cols.networth]) && !isFormula(above[tbl.cols.networthAed]);
       return simple('trend', 'Add monthly snapshot', [
         date('month', 'Month end', today, { required: true }),
-        money('networth', 'Net worth (₹)', Math.round(model.totals.invested), { required: true, hint: 'Prefilled with today’s invested capital, which the monthly records follow' }),
+        inAed
+          ? money('networthAed', 'Net worth (AED)', Math.round(model.totals.invested / rate), { required: true, aed: true, hint: 'Prefilled with today’s invested capital in AED. The sheet works out the rupees at the month’s rate.' })
+          : money('networth', 'Net worth (₹)', Math.round(model.totals.invested), { required: true, hint: 'Prefilled with today’s invested capital, which the monthly records follow' }),
         text('note', 'Note', ''),
       ]);
+    }
     case 'goldUae':
     case 'silverUae': {
       const gold = id === 'goldUae';

@@ -54,16 +54,20 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
   // ₹ or AED for both monthly charts. In AED each record is taken at its own month's rate,
   // from the AED → INR column the app adds to Monthly Trend
   const rateNow = n0(model.cells.fxAedInr?.value);
-  const hasRates = model.tables.trend?.cols.aedInr !== undefined;
-  const rated = useMemo(() => (trend as TrendRow[]).filter((r) => isNum(r.month) && isNum(r.networth) && isNum(r.aedInr) && r.aedInr > 0), [trend]);
+  const hasRates = model.tables.trend?.cols.aedInr !== undefined || model.tables.trend?.cols.networthAed !== undefined;
+  // A record in dirhams: as the sheet keeps it (Net Worth (AED)), or its rupees at its own month's rate
+  const aedOf = (r: TrendRow): number | null =>
+    isNum(r.networthAed) ? r.networthAed : isNum(r.networth) && isNum(r.aedInr) && r.aedInr > 0 ? r.networth / r.aedInr : null;
+  const rated = useMemo(() => (trend as TrendRow[]).filter((r) => isNum(r.month) && aedOf(r) !== null), [trend]); // eslint-disable-line react-hooks/exhaustive-deps
   const [chosenCurrency, setChosenCurrency] = useState<ChartCurrency>(storedCurrency);
   const pickCurrency = useCallback((c: ChartCurrency) => { setChosenCurrency(c); rememberCurrency(c); }, []);
   const canAed = hasRates && rateNow > 0 && rated.length > 1;
   const currency: ChartCurrency = canAed ? chosenCurrency : '₹';
   const charts = useMemo(() => {
-    const aed = (r: TrendRow) => (r.networth as number) / (r.aedInr as number);
+    const aed = (r: TrendRow) => aedOf(r) as number;
     if (currency === 'AED') {
-      const series = rated.map((r, i) => ({ ...r, networth: aed(r), savings: i ? aed(r) - aed(rated[i - 1]) : '' }));
+      // the month's change as the sheet gives it (Savings MoM (AED)), or worked out
+      const series = rated.map((r, i) => ({ ...r, networth: aed(r), savings: isNum(r.savingsAed) ? r.savingsAed : i ? aed(r) - aed(rated[i - 1]) : '' }));
       return {
         series, pace: undefined, unit: UNITS.AED,
         now: { month: todaySerial(), value: model.totals.invested / rateNow },

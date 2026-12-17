@@ -1283,3 +1283,51 @@ withFixture('the AED → INR column: added beside Monthly Trend, a formula on ea
   assert.equal(d3.formulas['Monthly Trend'][row._row][col], aedInrOn(`A${row._row + 1}`));
   assert.ok(typeof (row as TrendRow).aedInr === 'number');
 });
+
+/** The demo's Monthly Trend rebuilt the way a sheet kept in dirhams lays it out: AED typed, rupees worked out */
+function aedTrend(f: Fixture): Fixture {
+  const old = f.values['Monthly Trend'];
+  const head = old.findIndex((r) => r?.includes('Savings (MoM)'));
+  const rows = old.slice(head + 1).filter((r) => typeof r?.[0] === 'number' && typeof r?.[1] === 'number');
+  const rate = 23;
+  const V: unknown[][] = [['Monthly Net Worth Trend'], [], [],
+    ['Month', 'Net Worth\n(AED)', 'Savings MoM\n(AED, excl. FX)', 'Note', 'Crore', 'AED →\nINR', 'Net Worth (INR)', 'Savings MoM\n(INR)',
+      '', '', '', '', '', '', '', '', '', 'Month', 'Net Worth (Rs Cr)', '', 'Month', 'Savings (MoM)']];
+  const F: unknown[][] = V.map((r) => [...r]);
+  rows.forEach((r, i) => {
+    const n = head + 2 + i; // the sheet's row number
+    const aed = Math.round((r[1] as number) / rate);
+    const prev = i ? Math.round((rows[i - 1][1] as number) / rate) : null;
+    V.push([r[0], aed, prev === null ? '' : aed - prev, r[3] ?? '', (aed * rate) / 1e7, rate, aed * rate, prev === null ? '' : (aed - prev) * rate]);
+    // the rate a formula, as the sheet's Google Finance lookup is, so a new row copies it
+    F.push([r[0], aed, i ? `=B${n}-B${n - 1}` : '', r[3] ?? '', `=G${n}/10000000`, `=${rate}`, `=B${n}*F${n}`, i ? `=G${n}-G${n - 1}` : '']);
+  });
+  return { ...f, values: { ...f.values, 'Monthly Trend': V as never }, formulas: { ...f.formulas, 'Monthly Trend': F as never } };
+}
+
+withFixture('a Monthly Trend kept in dirhams: read from its own columns, a snapshot asks for AED', async () => {
+  const f = aedTrend(fixture());
+  const demo = new DemoSheets(f);
+  const { model, data } = await loadAll(demo);
+  const t = model.tables.trend!;
+  assert.deepEqual([t.cols.month, t.cols.networthAed, t.cols.savingsAed, t.cols.note, t.cols.aedInr, t.cols.networth, t.cols.savings], [0, 1, 2, 3, 5, 6, 7]);
+  const last = model.rows.trend.at(-1)! as TrendRow;
+  assert.equal(last.networth, (last.networthAed as number) * 23, 'rupees from the INR column');
+  assert.equal(typeof last.savingsAed, 'number');
+
+  const def = editorFor(model, data, { kind: 'add', id: 'trend' });
+  assert.deepEqual(def.fields.map((x) => x.name), ['month', 'networthAed', 'note']);
+  const rate = n0(model.cells.fxAedInr?.value);
+  assert.equal(def.fields[1].value, Math.round(model.totals.invested / rate));
+
+  // adding one: the AED typed, the rupees and the changes copied as formulas from the row above
+  const { plan } = def.build({ month: '2027-01-31', networthAed: '4000000', note: '' });
+  await execute(demo, plan);
+  const { model: m2, data: d2 } = await loadAll(demo);
+  const row = m2.rows.trend.at(-1)! as TrendRow;
+  const n = row._row + 1;
+  assert.equal(row.networthAed, 4000000);
+  assert.equal(d2.formulas['Monthly Trend'][row._row][6], `=B${n}*F${n}`);
+  assert.equal(d2.formulas['Monthly Trend'][row._row][2], `=B${n}-B${n - 1}`);
+  assert.equal(row.networth, 4000000 * 23);
+});
