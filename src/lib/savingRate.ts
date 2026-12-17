@@ -56,7 +56,8 @@ export function savingByMonth(model: Model, today = todaySerial()): SavingMonth[
     if (change !== null) netWorth.set(monthOf(t.month as number), change);
   });
   const last = trend.at(-1);
-  if (last && monthOf(last.month as number) === prevMonth(thisMonth)) netWorth.set(thisMonth, model.totals.current - (last.networth as number));
+  // The records follow invested capital, so this month is measured against today's
+  if (last && monthOf(last.month as number) === prevMonth(thisMonth)) netWorth.set(thisMonth, model.totals.invested - (last.networth as number));
 
   // Money put away, from the log: end of the month before to end of the month (today, for this one)
   const putAway = new Map<string, number>();

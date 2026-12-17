@@ -710,7 +710,7 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
     case 'trend':
       return simple('trend', 'Add monthly snapshot', [
         date('month', 'Month end', today, { required: true }),
-        money('networth', 'Net worth (₹)', Math.round(model.totals.current), { required: true, hint: 'Prefilled with today’s total from the Net Worth tab' }),
+        money('networth', 'Net worth (₹)', Math.round(model.totals.invested), { required: true, hint: 'Prefilled with today’s invested capital, which the monthly records follow' }),
         text('note', 'Note', ''),
       ]);
     case 'goldUae':

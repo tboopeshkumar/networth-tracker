@@ -79,3 +79,21 @@ test('the Year | Month | Type | Description | Amount layout, with TOTAL in any c
     assert.deepEqual([...income], [['2026-02', 1000], ['2026-03', 1500], ['2026-04', 50]], label);
   }
 });
+
+withFixture('this month so far is measured from invested capital, as the monthly records are', async () => {
+  const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
+  const model = buildModel(f.values, f.formulas);
+  const trend = model.rows.trend.filter((t) => typeof t.month === 'number' && typeof t.networth === 'number');
+  const last = trend.at(-1)!;
+  // a day in the month after the last record
+  const d = new Date(Date.UTC(1899, 11, 30) + (last.month as number) * 864e5);
+  const today = isoToSerial(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 10)).toISOString().slice(0, 10));
+  const months = savingByMonth(model, today);
+  if (!months) return; // no Income tab
+  const current = months.find((m) => m.current)!;
+  assert.ok(Math.abs(current.netWorth! - (model.totals.invested - (last.networth as number))) < 1);
+  // and a new snapshot starts from the same figure
+  const { editorFor } = await import('../src/lib/editors');
+  const def = editorFor(model, f as never, { kind: 'add', id: 'trend' });
+  assert.equal(def.fields.find((x) => x.name === 'networth')?.value, Math.round(model.totals.invested));
+});

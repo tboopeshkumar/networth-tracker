@@ -218,7 +218,7 @@ Each Net Worth line drills into its holdings by following its own formula. For e
 | Edit a fund, equity account, SGB, FD or bank balance | The edited cells, plus the valuation date |
 | Add a fund or FD | A new row under the last one. Formula columns are copied from the row above; other columns are left blank |
 | Add a UAE gold or silver purchase | A new row, and the summary's *Invested* and *Quantity* cells become `SUM` formulas |
-| Add a monthly snapshot | A new row in *Monthly Trend*, with its helper formulas copied from the row above |
+| Add a monthly snapshot | A new row in *Monthly Trend*, with its helper formulas copied from the row above. Net worth is prefilled with today's invested capital, which is what the monthly records follow |
 | Add, edit or delete a receivable | Add: a new row at the end of the Receivables list, above its total. Edit: the changed cells only (a formula amount is replaced only if you change it). Delete: the entry's row. Rows below move down or up; quoted row numbers in `INDIRECT` formulas (such as `"B19:B"`) move with them, as Sheets does for plain references |
 | Link a family loan to its ledger | The loan's balance in Receivables becomes a formula pointing at the ledger's Net Balance |
 | FX, NPS, gold value or price, silver price | That single cell, and the *Valued on* date under the metal's summary. With a *Value* (or *Sell price*) row under the Gold (UAE) summary, holding the price per gram, the app edits that price and leaves the *Current Value* formula to work out the rest |
