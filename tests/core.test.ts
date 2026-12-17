@@ -1147,3 +1147,44 @@ test('adding to a ledger doesn\'t ask for an Interest Note, and still offers its
     for (const f of ['note', 'detail']) assert.equal(names.includes(f), L.table.cols[f] !== undefined, f);
   }
 });
+
+test('projection: the typical month carried forward, with the slower and faster months as its range', async () => {
+  const { project, addMonths } = await import('../src/lib/projection');
+  const { dateToSerial } = await import('../src/lib/format');
+  const start = dateToSerial(new Date(Date.UTC(2025, 0, 31)));
+  // 13 month-ends, growing 100 a month except one big jump that the median ignores
+  const steps = [100, 100, 100, 100, 100, 5000, 100, 100, 100, 100, 100, 100];
+  let v = 1000;
+  const rows = [{ month: start, networth: v }, ...steps.map((d, i) => ({ month: addMonths(start, i + 1), networth: (v += d) }))];
+  const p = project(rows)!;
+  assert.equal(p.basis.months, 12);
+  assert.equal(p.basis.typical, 100);
+  assert.equal(p.points.length, 12);
+  assert.equal(p.points[2].mid, v + 300);
+  assert.equal(p.points[11].mid, v + 1200);
+  assert.ok(p.points[11].low <= p.points[11].mid && p.points[11].mid <= p.points[11].high);
+  // month-ends stay month-ends: 31 Jan + 1 is the end of February
+  assert.equal(new Date(Date.UTC(1899, 11, 30) + addMonths(start, 1) * 864e5).getUTCDate(), 28);
+  assert.equal(p.from.value, v);
+});
+
+test('projection: gaps are spread over their months; too little history gives none; milestones are round', async () => {
+  const { project, addMonths } = await import('../src/lib/projection');
+  const { dateToSerial } = await import('../src/lib/format');
+  const start = dateToSerial(new Date(Date.UTC(2025, 0, 1)));
+  assert.equal(project([0, 1, 2, 3, 4].map((i) => ({ month: addMonths(start, i), networth: i }))), null);
+  // records every other month, 2 L apart: one lakh a month
+  const rows = Array.from({ length: 8 }, (_, i) => ({ month: addMonths(start, i * 2), networth: 9.5e6 + i * 2e5 }));
+  const p = project(rows)!;
+  assert.equal(p.basis.typical, 1e5);
+  assert.equal(p.basis.months, 12);
+  // 1.09 Cr now: half crores between 1 and 5 Cr, so 1.5 Cr next, 41 months on at a lakh a month
+  assert.deepEqual([p.milestone!.value, p.milestone!.ahead], [1.5e7, 41]);
+  // further than five years off: no milestone
+  assert.equal(project(rows.map((r) => ({ ...r, networth: 5.01e7 + (r.networth - 9.5e6) / 10 })))!.milestone, null);
+  const small = project(Array.from({ length: 8 }, (_, i) => ({ month: addMonths(start, i), networth: 4.2e5 + i * 3e4 })))!;
+  // 6.3 L now, at 30K a month → 7 L in 3 months
+  assert.deepEqual([small.milestone!.value, small.milestone!.ahead], [7e5, 3]);
+  // shrinking: no milestone to reach
+  assert.equal(project(Array.from({ length: 8 }, (_, i) => ({ month: addMonths(start, i), networth: 1e6 - i * 1e4 })))!.milestone, null);
+});

@@ -1,7 +1,8 @@
-import type { PointerEvent } from 'react';
+import { useMemo, useState, type PointerEvent } from 'react';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { cr, fmtMonth, isNum, moneyTick } from '../../lib/format';
 import type { RowOf } from '../../lib/model';
+import { project, type ProjectedPoint, type Projection } from '../../lib/projection';
 import { cx } from '../ui';
 import { axisTicks } from './PriceChart';
 import { RangePicker, Readout, inRange, svgX, useScrub, type Range } from './range';
@@ -10,6 +11,15 @@ const H = 280;
 const P = { t: 12, r: 12, b: 26, l: 50 };
 
 type Point = RowOf<'trend'> & { month: number; networth: number };
+
+const AHEAD_KEY = 'networth.projection';
+const HORIZON = 12;
+/** The months picked out under the chart */
+const MARKS = [3, 6, 9, 12];
+
+function storedAhead(): boolean {
+  try { return localStorage.getItem(AHEAD_KEY) !== 'off'; } catch { return true; }
+}
 
 interface Props {
   series: RowOf<'trend'>[];
@@ -23,21 +33,42 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
   const all = series.filter((d) => isNum(d.month) && isNum(d.networth)) as Point[];
   const pts = inRange(all, range);
 
+  // Where it's heading at the recent pace, drawn past the last record when shown
+  const projection = useMemo(() => project(all, HORIZON), [series]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [ahead, setAhead] = useState(storedAhead);
+  const showAhead = (on: boolean) => {
+    setAhead(on);
+    try { localStorage.setItem(AHEAD_KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
+  };
+  // Drawn only as far ahead as the range looks back (6M → 6 months), so the future doesn't crowd out the past
+  const reach = range === '6M' ? 6 : HORIZON;
+  const proj = ahead && pts.length > 1 ? projection?.points.slice(0, reach) ?? [] : [];
+  const n = pts.length + proj.length;
+
   const iw = Math.max(60, W - P.l - P.r);
   const ih = H - P.t - P.b;
-  const max = Math.max(1, ...pts.map((d) => d.networth)) * 1.06;
-  const X = (i: number) => P.l + (i / Math.max(1, pts.length - 1)) * iw;
-  const Y = (v: number) => P.t + ih - (v / max) * ih;
+  const max = Math.max(1, ...pts.map((d) => d.networth), ...proj.map((p) => p.high)) * 1.06;
+  const X = (i: number) => P.l + (i / Math.max(1, n - 1)) * iw;
+  const Y = (v: number) => P.t + ih - (Math.max(0, v) / max) * ih;
   // Round steps at any size of portfolio: 50 L apart for one, 2 Cr for another
   const { ticks } = axisTicks(0, max, max / 4);
-  const every = Math.ceil(pts.length / Math.max(2, Math.floor(iw / 80)));
+  const months = [...pts.map((d) => d.month), ...proj.map((p) => p.month)];
+  const every = Math.ceil(n / Math.max(2, Math.floor(iw / 80)));
   const line = pts.map((d, i) => `${i ? 'L' : 'M'}${X(i)},${Y(d.networth)}`).join('');
+  const lastI = pts.length - 1;
+  const last = pts[lastI];
+  const ahd = (k: 'mid' | 'low' | 'high') => proj.map((p, j) => `L${X(lastI + 1 + j)},${Y(p[k])}`).join('');
+  const band = proj.length && last
+    ? `M${X(lastI)},${Y(last.networth)}${ahd('high')}${[...proj].reverse().map((p, j) => `L${X(lastI + proj.length - j)},${Y(p.low)}`).join('')}Z`
+    : '';
 
   const scrub = useScrub((e: PointerEvent<SVGRectElement>) =>
-    pts.length ? pts[Math.max(0, Math.min(pts.length - 1, Math.round(((svgX(e, W) - P.l) / iw) * (pts.length - 1))))].month : null);
-  const at = pts.findIndex((d) => d.month === scrub.selected);
-  const shown = at >= 0 ? at : pts.length - 1;
-  const h = pts[shown];
+    n ? months[Math.max(0, Math.min(n - 1, Math.round(((svgX(e, W) - P.l) / iw) * (n - 1))))] : null);
+  const at = months.indexOf(scrub.selected as number);
+  const picked = at >= 0 && scrub.selected !== null;
+  const shown = picked ? at : lastI;
+  const h = shown <= lastI ? pts[shown] : undefined;
+  const p = shown > lastI ? proj[shown - lastI - 1] : undefined;
 
   // Every note in the history, newest first; picking one shows it on the chart
   const notes = all.filter((d) => d.note).reverse();
@@ -48,9 +79,17 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
 
   return (
     <div>
-      {h && (
+      {p ? (
         <Readout
-          label={at >= 0 ? fmtMonth(h.month) : `${fmtMonth(h.month)} · latest`}
+          label={`${fmtMonth(p.month)} · projected`}
+          value={cr(p.mid)}
+          extra={<span className="text-ink-3">{`${cr(p.low)} – ${cr(p.high)}`}</span>}
+          noteRow={pts.some((d) => d.note)}
+          picker={<RangePicker ranges={ranges} value={range} onChange={onRange} />}
+        />
+      ) : h && (
+        <Readout
+          label={picked ? fmtMonth(h.month) : `${fmtMonth(h.month)} · latest`}
           value={cr(h.networth)}
           extra={isNum(h.savings) && <span className={h.savings >= 0 ? 'text-good' : 'text-bad'}>{`${h.savings >= 0 ? '+' : ''}${cr(h.savings)} vs previous`}</span>}
           note={h.note}
@@ -73,18 +112,31 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
                 <text className="tick" x={P.l - 8} y={Y(v) + 4} textAnchor="end">{moneyTick(v)}</text>
               </g>
             ))}
-            {pts.map((d, i) => ((i % every === 0 && pts.length - 1 - i >= every / 2) || i === pts.length - 1) && (
-              <text key={d._key} className="tick" x={X(i)} y={H - 7} textAnchor="middle">{fmtMonth(d.month)}</text>
+            {months.map((m, i) => ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1) && (
+              <text key={m} className="tick" x={X(i)} y={H - 7} textAnchor="middle">{fmtMonth(m)}</text>
             ))}
-            <path className="area" d={`${line}L${X(pts.length - 1)},${Y(0)}L${X(0)},${Y(0)}Z`} />
+            {proj.length > 0 && (
+              <g className="ahead">
+                <rect className="ahead-zone" x={X(lastI)} y={P.t} width={X(n - 1) - X(lastI)} height={ih} />
+                <path className="band" d={band} />
+                <path className="proj" d={`M${X(lastI)},${Y(last.networth)}${ahd('mid')}`} />
+              </g>
+            )}
+            <path className="area" d={`${line}L${X(lastI)},${Y(0)}L${X(0)},${Y(0)}Z`} />
             <path className="line" d={line} />
             {pts.map((d, i) => d.note ? <circle key={d._key} className="ring" cx={X(i)} cy={Y(d.networth)} r={4} /> : null)}
             {at >= 0 && <line className="cross" x1={X(at)} x2={X(at)} y1={P.t} y2={P.t + ih} />}
             {h && <circle className="dot" cx={X(shown)} cy={Y(h.networth)} r={5} />}
+            {p && <circle className="dot dot-ahead" cx={X(shown)} cy={Y(p.mid)} r={5} />}
             <rect x={P.l} y={P.t} width={iw} height={ih} fill="transparent" {...scrub.handlers} />
           </svg>
         )}
       </div>
+      {projection && pts.length > 1 && <Ahead projection={projection} on={ahead} onToggle={showAhead} onPick={(pt) => {
+        // further ahead than this range draws: widen it to one that does
+        if (pt.ahead > proj.length) onRange(ranges.includes('1Y') ? '1Y' : 'All');
+        scrub.select(pt.month);
+      }} picked={scrub.selected} />}
       {notes.length > 0 && (
         <details className="mt-3 text-[13px]">
           <summary className="cursor-pointer select-none text-xs text-ink-3 hover:text-ink-2">Notes ({notes.length})</summary>
@@ -103,6 +155,50 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
             ))}
           </ul>
         </details>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Where net worth is heading at the recent pace: 3, 6, 9 and 12 months on, each
+ * with the range its slower and faster months would give, and the next round
+ * figure. Tapping one shows that month on the chart.
+ */
+function Ahead({ projection, on, onToggle, onPick, picked }: {
+  projection: Projection; on: boolean; onToggle: (on: boolean) => void; onPick: (point: ProjectedPoint) => void; picked: number | null;
+}) {
+  const { basis, milestone, points } = projection;
+  const sign = (v: number) => `${v >= 0 ? '+' : ''}${cr(v)}`;
+  const away = (k: number) => (k < 12 ? `${k} mo` : k % 12 ? `${Math.floor(k / 12)} yr ${k % 12} mo` : `${k / 12} yr`);
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-xs font-medium text-ink-2">Where it's heading</span>
+        <button type="button" className="cursor-pointer text-xs text-ink-3 hover:text-ink-2" aria-pressed={on} onClick={() => onToggle(!on)}>
+          {on ? 'Hide projection' : 'Show projection'}
+        </button>
+      </div>
+      {on && (
+        <>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {MARKS.map((k) => points[k - 1]).filter(Boolean).map((pt) => (
+              <button
+                key={pt.ahead} type="button" onClick={() => onPick(pt)}
+                className={cx('cursor-pointer rounded-lg border border-line px-3 py-2 text-left hover:bg-sunk', picked === pt.month && 'bg-sunk')}
+              >
+                <div className="text-xs text-ink-3">{`+${pt.ahead} mo · ${fmtMonth(pt.month)}`}</div>
+                <div className="text-sm font-semibold tabular-nums">{cr(pt.mid)}</div>
+                <div className="text-[11px] text-ink-3 tabular-nums">{`${cr(pt.low)} – ${cr(pt.high)}`}</div>
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-ink-3">
+            {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months.`}
+            {milestone && ` ${cr(milestone.value)} around ${fmtMonth(milestone.month)}, ${away(milestone.ahead)} away.`}
+            {' The recent pace carried on, not a market forecast.'}
+          </p>
+        </>
       )}
     </div>
   );
