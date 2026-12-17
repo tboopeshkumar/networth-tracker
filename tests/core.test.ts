@@ -1210,39 +1210,3 @@ test('projection: a lasting change in pace shows within about 3 months; a one-of
   // one huge latest month: the typical month stays put
   assert.equal(run([...Array(11).fill(100), 5000]).typical, 100);
 });
-
-test('projection: your own monthly figure replaces the recorded pace, its range scaled the way your months varied', async () => {
-  const { project, addMonths } = await import('../src/lib/projection');
-  const { dateToSerial } = await import('../src/lib/format');
-  const start = dateToSerial(new Date(Date.UTC(2025, 0, 1)));
-  // months alternating 50 and 150 around a typical 100
-  const steps = Array.from({ length: 12 }, (_, i) => (i % 2 ? 150 : 50));
-  let v = 1000;
-  const rows = [{ month: start, networth: v }, ...steps.map((d, i) => ({ month: addMonths(start, i + 1), networth: (v += d) }))];
-  const past = project(rows)!.basis;
-  const mine = project(rows, 12, 20)!;
-  assert.equal(mine.basis.own, true);
-  assert.equal(mine.basis.typical, 20);
-  assert.equal(mine.basis.history, past.typical);
-  assert.equal(mine.points[0].mid, v + 20);
-  assert.equal(mine.points[11].mid, v + 240);
-  // the same proportions as the recorded months: slower/typical and faster/typical
-  assert.ok(Math.abs(mine.basis.slow / 20 - past.slow / past.typical) < 1e-9);
-  assert.ok(Math.abs(mine.basis.fast / 20 - past.fast / past.typical) < 1e-9);
-  // a figure that goes backwards: the range still runs low to high
-  const down = project(rows, 12, -20)!;
-  assert.ok(down.points[11].low <= down.points[11].mid && down.points[11].mid <= down.points[11].high);
-  // too little history for a pace of its own: your figure still projects, without a range
-  const short = project(rows.slice(0, 3), 12, 20)!;
-  assert.deepEqual([short.basis.typical, short.basis.slow, short.basis.fast, short.basis.history], [20, 20, 20, null]);
-  assert.equal(project(rows.slice(0, 3)), null);
-});
-
-test('projection: a monthly figure can be typed the usual ways', async () => {
-  const { parseMonthly } = await import('../src/lib/projection');
-  for (const [s, v] of [['150000', 150000], ['1,50,000', 150000], ['₹1.5 L', 150000], ['1.5 lakh', 150000], ['1.5lakhs', 150000],
-    ['80k', 80000], ['80 K', 80000], ['0.2 Cr', 2000000], ['−50K', -50000], ['-1 L', -100000], ['.5L', 50000], ['0', 0]] as const) {
-    assert.equal(parseMonthly(s), v, s);
-  }
-  for (const s of ['', 'abc', '1.5 M', '1..5', 'L']) assert.equal(parseMonthly(s), null, s);
-});

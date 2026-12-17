@@ -8,9 +8,7 @@
 //   a lasting change in saving shows within about 3 months rather than 6 or 7;
 // - the range carries forward the slower and faster months: the 25th and 75th
 //   percentiles of those same monthly changes, weighted the same way;
-// - gaps between records are spread evenly over the months they cover;
-// - or the pace is your own monthly figure, when you've set one: the range then
-//   varies it as much, in proportion, as your recorded months have varied.
+// - gaps between records are spread evenly over the months they cover.
 // It's the recent pace continued, not a market forecast.
 
 import { dateToSerial, isNum, serialToDate } from './format';
@@ -27,8 +25,8 @@ export interface ProjectedPoint {
 export interface Projection {
   /** the latest recorded month and value, where the projection starts */
   from: { month: number; value: number };
-  /** what the pace is drawn from: recorded months, or your own figure (`own`) */
-  basis: { months: number; typical: number; slow: number; fast: number; own: boolean; history: number | null };
+  /** what the pace is drawn from */
+  basis: { months: number; typical: number; slow: number; fast: number };
   points: ProjectedPoint[];
   /** the next round figure the pace reaches within three years */
   milestone: { value: number; month: number; ahead: number } | null;
@@ -72,9 +70,14 @@ function stepFor(v: number): number {
   return v >= 5e7 ? 1e7 : v >= 1e7 ? 5e6 : v >= 1e6 ? 1e6 : 1e5;
 }
 
-/** The typical, slower and faster month over the last year of records, or null with too few. */
-function historyPace(pts: { month: number; networth: number }[]) {
+/**
+ * The next `horizon` months at the recent pace, from records of month and net
+ * worth (oldest first). Null until there are enough months to judge a pace by.
+ */
+export function project(records: { month?: unknown; networth?: unknown }[], horizon = 12): Projection | null {
+  const pts = records.filter((r): r is { month: number; networth: number } => isNum(r.month) && isNum(r.networth));
   if (pts.length < MIN_MONTHS + 1) return null;
+
   // Change per month between consecutive records, over the last year of them
   const recent = pts.slice(-(WINDOW + 1));
   const perMonth: number[] = [];
@@ -88,30 +91,14 @@ function historyPace(pts: { month: number; networth: number }[]) {
   if (window.length < MIN_MONTHS) return null;
   // the latest month weighs 1, three months before it ½, six before ¼ …
   const changes = window.map((v, i) => ({ v, w: 0.5 ** ((window.length - 1 - i) / HALF_LIFE) }));
-  return { months: changes.length, typical: weightedQuantile(changes, 0.5), slow: weightedQuantile(changes, 0.25), fast: weightedQuantile(changes, 0.75) };
-}
 
-/**
- * The next `horizon` months from records of month and net worth (oldest first):
- * at the recent pace, or at `own` a month when given. Null without enough months
- * to judge a pace by, unless there's your own figure to go on.
- */
-export function project(records: { month?: unknown; networth?: unknown }[], horizon = 12, own: number | null = null): Projection | null {
-  const pts = records.filter((r): r is { month: number; networth: number } => isNum(r.month) && isNum(r.networth));
-  if (!pts.length) return null;
-  const past = historyPace(pts);
-  if (!past && !isNum(own)) return null;
-  // Your own figure varies in proportion as your recorded months did: half again, say, either way
-  const scaled = isNum(own) && past && past.typical > 0;
-  const { typical, slow, fast } = isNum(own)
-    ? (scaled ? { typical: own, slow: (own * past.slow) / past.typical, fast: (own * past.fast) / past.typical } : { typical: own, slow: own, fast: own })
-    : past!;
-  // with a negative figure the ends swap round
-  const [lo, hi] = slow <= fast ? [slow, fast] : [fast, slow];
+  const typical = weightedQuantile(changes, 0.5);
+  const slow = weightedQuantile(changes, 0.25);
+  const fast = weightedQuantile(changes, 0.75);
   const last = pts.at(-1)!;
   const points = Array.from({ length: horizon }, (_, i) => {
     const ahead = i + 1;
-    return { ahead, month: addMonths(last.month, ahead), mid: last.networth + typical * ahead, low: last.networth + lo * ahead, high: last.networth + hi * ahead };
+    return { ahead, month: addMonths(last.month, ahead), mid: last.networth + typical * ahead, low: last.networth + slow * ahead, high: last.networth + fast * ahead };
   });
 
   let milestone: Projection['milestone'] = null;
@@ -122,22 +109,5 @@ export function project(records: { month?: unknown; networth?: unknown }[], hori
     if (ahead <= 36) milestone = { value, ahead, month: addMonths(last.month, ahead) };
   }
 
-  return {
-    from: { month: last.month, value: last.networth },
-    basis: { months: past?.months ?? 0, typical, slow: lo, fast: hi, own: isNum(own), history: past?.typical ?? null },
-    points, milestone,
-  };
-}
-
-/**
- * A monthly figure as typed: 150000, 1,50,000, ₹1.5 L, 1.5 lakh, 80k, 0.2 Cr,
- * with a minus for a month that goes backwards. Null when it isn't one.
- */
-export function parseMonthly(input: string): number | null {
-  const m = input.replace(/[₹,\s]/g, '').replace('−', '-').match(/^([+-]?)(\d+(?:\.\d+)?|\.\d+)(k|l|lac|lacs|lakh|lakhs|cr|crore|crores)?$/i);
-  if (!m) return null;
-  const unit = (m[3] ?? '').toLowerCase();
-  const scale = unit === 'k' ? 1e3 : unit.startsWith('l') ? 1e5 : unit.startsWith('c') ? 1e7 : 1;
-  const v = Number(m[2]) * scale;
-  return Math.round(m[1] === '-' ? -v : v);
+  return { from: { month: last.month, value: last.networth }, basis: { months: changes.length, typical, slow, fast }, points, milestone };
 }

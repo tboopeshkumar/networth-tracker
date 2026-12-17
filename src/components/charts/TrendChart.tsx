@@ -1,8 +1,8 @@
-import { useMemo, useState, type FormEvent, type PointerEvent } from 'react';
+import { useMemo, useState, type PointerEvent } from 'react';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { cr, fmtMonth, isNum, moneyTick } from '../../lib/format';
 import type { RowOf } from '../../lib/model';
-import { parseMonthly, project, type ProjectedPoint, type Projection } from '../../lib/projection';
+import { project, type ProjectedPoint, type Projection } from '../../lib/projection';
 import { cx } from '../ui';
 import { axisTicks } from './PriceChart';
 import { RangePicker, Readout, inRange, svgX, useScrub, type Range } from './range';
@@ -19,16 +19,6 @@ const REACHES: Reach[] = ['Off', '6M', '1Y', '3Y'];
 const MONTHS: Record<Reach, number> = { Off: 0, '6M': 6, '1Y': 12, '3Y': 36 };
 /** The months picked out as tiles, spread over each reach */
 export const MARKS: Record<Reach, number[]> = { Off: [], '6M': [1, 2, 3, 6], '1Y': [3, 6, 9, 12], '3Y': [6, 12, 24, 36] };
-
-const OWN_KEY = 'networth.monthlySaving';
-
-/** Your own monthly figure for the projection, kept on this device only */
-function storedOwn(): number | null {
-  try {
-    const v = Number(localStorage.getItem(OWN_KEY) ?? '');
-    return localStorage.getItem(OWN_KEY) !== null && Number.isFinite(v) ? v : null;
-  } catch { return null; }
-}
 
 function storedReach(): Reach {
   try {
@@ -50,12 +40,7 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
   const pts = inRange(all, range);
 
   // Where it's heading at the recent pace, drawn past the last record when shown
-  const [own, setOwn] = useState(storedOwn);
-  const pickOwn = (v: number | null) => {
-    setOwn(v);
-    try { if (v === null) localStorage.removeItem(OWN_KEY); else localStorage.setItem(OWN_KEY, String(v)); } catch { /* private mode */ }
-  };
-  const projection = useMemo(() => project(all, MONTHS['3Y'], own), [series, own]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projection = useMemo(() => project(all, MONTHS['3Y']), [series]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reach, setReach] = useState(storedReach);
   const pickReach = (r: Reach) => {
     setReach(r);
@@ -151,7 +136,7 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
           </svg>
         )}
       </div>
-      {projection && pts.length > 1 && <Ahead projection={projection} reach={reach} onReach={pickReach} onOwn={pickOwn} onPick={(pt) => scrub.select(pt.month)} picked={scrub.selected} />}
+      {projection && pts.length > 1 && <Ahead projection={projection} reach={reach} onReach={pickReach} onPick={(pt) => scrub.select(pt.month)} picked={scrub.selected} />}
       {notes.length > 0 && (
         <details className="mt-3 text-[13px]">
           <summary className="cursor-pointer select-none text-xs text-ink-3 hover:text-ink-2">Notes ({notes.length})</summary>
@@ -180,9 +165,8 @@ export function TrendChart({ series, range, ranges, onRange }: Props) {
  * with the range its slower and faster months would give, and the next round
  * figure. Tapping one shows that month on the chart.
  */
-function Ahead({ projection, reach, onReach, onOwn, onPick, picked }: {
-  projection: Projection; reach: Reach; onReach: (r: Reach) => void; onOwn: (v: number | null) => void;
-  onPick: (point: ProjectedPoint) => void; picked: number | null;
+function Ahead({ projection, reach, onReach, onPick, picked }: {
+  projection: Projection; reach: Reach; onReach: (r: Reach) => void; onPick: (point: ProjectedPoint) => void; picked: number | null;
 }) {
   const { basis, milestone, points } = projection;
   const sign = (v: number) => `${v >= 0 ? '+' : ''}${cr(v)}`;
@@ -208,67 +192,12 @@ function Ahead({ projection, reach, onReach, onOwn, onPick, picked }: {
             ))}
           </div>
           <p className="mt-2 text-xs text-ink-3">
-            {basis.own
-              ? `At your figure of ${sign(basis.typical)} a month${basis.slow === basis.fast ? '' : `, varying as much as your recorded months have (${sign(basis.slow)} to ${sign(basis.fast)})`}.${basis.history === null ? '' : ` Your last ${basis.months} months suggest ${sign(basis.history)}.`}`
-              : `At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months, recent ones counting most.`}
+            {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months, recent ones counting most.`}
             {milestone && ` ${cr(milestone.value)} around ${fmtMonth(milestone.month)}, ${away(milestone.ahead)} away.`}
-            {' Not a market forecast.'}
+            {' The recent pace carried on, not a market forecast.'}
           </p>
-          <OwnFigure own={basis.own ? basis.typical : null} onOwn={onOwn} />
         </>
       )}
-    </div>
-  );
-}
-
-const LINK = 'cursor-pointer text-xs font-medium text-accent hover:underline';
-
-/**
- * Set, change or clear your own monthly figure for the projection. It stays on
- * this device and never goes to the sheet.
- */
-function OwnFigure({ own, onOwn }: { own: number | null; onOwn: (v: number | null) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState('');
-  const [bad, setBad] = useState(false);
-  // shown the way it's usually said: 1.5 L, 80K
-  const asTyped = (v: number) => (Math.abs(v) >= 1e5 ? `${+(v / 1e5).toFixed(2)} L` : Math.abs(v) >= 1e3 && v % 1e3 === 0 ? `${v / 1e3}K` : String(v));
-  const open = () => { setText(own === null ? '' : asTyped(own)); setBad(false); setEditing(true); };
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    const v = parseMonthly(text);
-    if (v === null) { setBad(true); return; }
-    onOwn(v);
-    setEditing(false);
-  };
-
-  if (editing) {
-    return (
-      <form className="mt-2 grid gap-1" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); }}>
-        <label className="text-xs text-ink-2" htmlFor="own-saving">Your monthly saving, in ₹</label>
-        <div className="flex items-center gap-2">
-          <input
-            id="own-saving" autoFocus inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder="e.g. 1.5 L or 150000"
-            className="field min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-base sm:text-sm"
-            value={text} onChange={(e) => { setText(e.target.value); setBad(false); }} aria-invalid={bad}
-          />
-          <button type="submit" className="min-h-10 cursor-pointer rounded-lg bg-accent px-3 text-sm font-medium text-white">Use</button>
-          <button type="button" className="min-h-10 cursor-pointer rounded-lg px-2 text-sm text-ink-2 hover:text-ink" onClick={() => setEditing(false)}>Cancel</button>
-        </div>
-        <span className={cx('text-[11px]', bad ? 'text-bad' : 'text-ink-3')}>
-          {bad ? 'Try a figure like 1.5 L, 80K or 150000.' : 'Kept on this device only. A minus for a month that goes backwards.'}
-        </span>
-      </form>
-    );
-  }
-  return (
-    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-      {own === null
-        ? <button type="button" className={LINK} onClick={open}>Set my monthly saving</button>
-        : <>
-            <button type="button" className={LINK} onClick={open}>Change my figure</button>
-            <button type="button" className={LINK} onClick={() => onOwn(null)}>Use recorded months</button>
-          </>}
     </div>
   );
 }
