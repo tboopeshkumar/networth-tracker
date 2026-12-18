@@ -31,12 +31,12 @@ test('income is read by month: extra lines add to their month, a blank year carr
   assert.equal(readIncome(undefined).size, 0);
 });
 
-withFixture('each month compares its net worth change and money put away with its income', () => {
+withFixture('each finished month: what was saved, in AED, from the log where it covers the month, else the records', () => {
   const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
   const set = (tab: string, rows: Cell[][]) => { f.values[tab] = rows; f.formulas[tab] = rows; };
   const m0 = buildModel(f.values, f.formulas);
   const rate = n0(m0.cells.fxAedInr?.value);
-  set(INCOME_TAB, [['Year', 'Month / Note', 'Amount (AED)'], ['2026', 'Sep', 10000], ['', 'Oct', 10000]]);
+  set(INCOME_TAB, [['Year', 'Month / Note', 'Amount (AED)'], ['2026', 'Sep', 10000], ['', 'Oct', 10000], ['', 'Nov', 10000]]);
   // Put away: invested on 30 Sep and 31 Oct; UAE holdings are revalued at today's rate
   const india = m0.rows.networth.find((r) => r.location === 'India')!;
   const uae = m0.rows.networth.find((r) => r.location === 'UAE')!;
@@ -48,12 +48,13 @@ withFixture('each month compares its net worth change and money put away with it
   ]);
   const months = savingByMonth(buildModel(f.values, f.formulas), isoToSerial('2026-11-03'))!;
   const oct = months.find((m) => m.month === '2026-10')!;
-  assert.equal(Math.round(oct.putAway!), 20000, 'the rate rise is not counted as saving');
+  assert.equal(oct.from, 'log');
+  assert.ok(Math.abs(oct.savedAed! - 20000 / rate) < 0.01, 'the rate rise is not counted as saving; in AED');
   assert.equal(oct.incomeAed, 10000);
-  assert.ok(Math.abs(oct.incomeInr! - 10000 * rate) < 0.01);
-  assert.equal(months.find((m) => m.month === '2026-09')?.putAway ?? null, null, 'no day before September to start from');
-  assert.equal(months[0].month, '2026-11', 'newest first, this month included');
-  assert.ok(months.some((m) => m.netWorth !== null), 'net worth change from the trend');
+  const sep = months.find((m) => m.month === '2026-09')!;
+  assert.equal(sep.from, 'records', 'no day before September in the log: the records');
+  assert.equal(months[0].month, '2026-10', 'newest first; this month (November) not shown');
+  assert.ok(months.every((m) => m.month < '2026-11'));
 });
 
 withFixture('without an Income tab there is no card', () => {
@@ -80,19 +81,9 @@ test('the Year | Month | Type | Description | Amount layout, with TOTAL in any c
   }
 });
 
-withFixture('this month so far is measured from invested capital, as the monthly records are', async () => {
+withFixture('a new snapshot starts from invested capital, as the monthly records are', async () => {
   const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
   const model = buildModel(f.values, f.formulas);
-  const trend = model.rows.trend.filter((t) => typeof t.month === 'number' && typeof t.networth === 'number');
-  const last = trend.at(-1)!;
-  // a day in the month after the last record
-  const d = new Date(Date.UTC(1899, 11, 30) + (last.month as number) * 864e5);
-  const today = isoToSerial(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 10)).toISOString().slice(0, 10));
-  const months = savingByMonth(model, today);
-  if (!months) return; // no Income tab
-  const current = months.find((m) => m.current)!;
-  assert.ok(Math.abs(current.netWorth! - (model.totals.invested - (last.networth as number))) < 1);
-  // and a new snapshot starts from the same figure
   const { editorFor } = await import('../src/lib/editors');
   const def = editorFor(model, f as never, { kind: 'add', id: 'trend' });
   assert.equal(def.fields.find((x) => x.name === 'networth')?.value, Math.round(model.totals.invested));

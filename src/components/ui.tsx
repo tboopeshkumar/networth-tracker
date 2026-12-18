@@ -1,6 +1,6 @@
 import { IconChevronDown, IconPencil, IconTrash } from '@tabler/icons-react';
 import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { cr, inr, isNum, signedCr, signedInr } from '../lib/format';
+import { aedShort, cr, inr, isNum, signedCr, signedInr } from '../lib/format';
 import type { EditRequest } from '../lib/editors';
 import { amcOf } from '../lib/amc';
 
@@ -123,10 +123,11 @@ export function Label({ children, icon, className }: { children: ReactNode; icon
  * marks it. Inside a tappable row or a section header, the tap only flips the
  * amount. Figures already shown in full are left as plain text.
  */
-export function Amount({ value, signed, className }: { value: unknown; signed?: boolean; className?: string }) {
+export function Amount({ value, signed, aed, className }: { value: unknown; signed?: boolean; aed?: boolean; className?: string }) {
   const [full, setFull] = useState(false);
-  const compact = signed ? signedCr(value) : cr(value);
-  const exact = signed ? signedInr(value) : inr(value);
+  const plus = signed && isNum(value) && value > 0 ? '+' : '';
+  const compact = aed ? plus + aedShort(value) : signed ? signedCr(value) : cr(value);
+  const exact = aed ? (isNum(value) ? `${plus}${value < 0 ? '-' : ''}AED ${Math.round(Math.abs(value)).toLocaleString('en-US')}` : '—') : signed ? signedInr(value) : inr(value);
   if (!isNum(value) || compact === exact) return <span className={className}>{compact}</span>;
   const flip = (e: MouseEvent | KeyboardEvent) => { e.preventDefault(); e.stopPropagation(); setFull((f) => !f); };
   return (
