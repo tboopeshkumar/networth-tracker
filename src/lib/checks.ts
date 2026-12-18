@@ -5,6 +5,9 @@ import { totalDrift, type Grids, type Model } from './model';
 
 export interface Check { id: string; title: string; detail: string }
 
+/** How long before a key expires Worth a look starts saying so */
+export const KEY_WARN_DAYS = 14;
+
 export function runChecks(model: Model, values: Grids, canEdit: boolean): Check[] {
   const out: Check[] = [];
   const R = model.rows;
@@ -24,6 +27,16 @@ export function runChecks(model: Model, values: Grids, canEdit: boolean): Check[
     }
   }
   const reported = (feed: string) => model.feeds.some((f) => f.feed === feed);
+
+  // Keys and tokens about to stop working, as entered when they were set
+  const today = todaySerial();
+  for (const k of model.keys) {
+    if (k.expires === null) continue;
+    const left = k.expires - today;
+    const renew = `Create a new one, then in the sheet use Net Worth → Set ${k.key.replace(/ key$/i, '')} key.`;
+    if (left < 0) out.push({ id: `key-${k.key}`, title: `The ${k.key} expired on ${fmtDate(k.expires)}.`, detail: `What uses it has stopped working. ${renew}` });
+    else if (left <= KEY_WARN_DAYS) out.push({ id: `key-${k.key}`, title: `The ${k.key} expires ${left === 0 ? 'today' : left === 1 ? 'tomorrow' : `in ${left} days, on ${fmtDate(k.expires)}`}.`, detail: renew });
+  }
 
   // Holdings that have units but no price: a missing NAV, whatever the cause
   const unpricedNps = R.nps.filter((r) => n0(r.units) > 0 && !(n0(r.value) > 0));

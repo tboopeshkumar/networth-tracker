@@ -366,7 +366,7 @@ The **Monthly review** card, under the summary, gives the last finished month in
 
 1. In the [Claude Console](https://console.anthropic.com/), create an API key. API use is billed to the Console account, separately from any Claude subscription; a review costs a few cents.
 2. In **Extensions → Apps Script**, add a script file, paste `MonthlyReview.gs`, and paste the updated `NavFeed.gs` (menu items). Save and reload the sheet.
-3. **Net Worth → Set Claude key**. It's kept in the script's user properties, private to your Google account, and the `AI Review` tab is set up.
+3. **Net Worth → Set Claude key**. It's kept in the script's user properties, private to your Google account, and the `AI Review` tab is set up. It then asks when the key expires (like `2027-03-18`, or blank if it doesn't): that date alone goes in a `Keys` tab, and *Worth a look* says so from two weeks before it, and again once it has expired. Setting a new key the same way replaces the date.
 4. **Net Worth → Write monthly reviews automatically (checks every 5 minutes)**.
 5. In the app, after a month ends (and its income is on the Income tab), tap **Write *month*'s review**. It appears within about 5 minutes; tap Refresh. **Write again** asks for a fresh one.
 

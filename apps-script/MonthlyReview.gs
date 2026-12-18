@@ -15,7 +15,9 @@
  * minutes) writes it. Clear a review to have it written again.
  *
  * Key: Net Worth → Set Claude key, with an API key from the Claude Console
- * (console.anthropic.com → API keys). It's kept in this script's user
+ * (console.anthropic.com → API keys). It also asks when the key expires, and
+ * puts that date (only the date) in a "Keys" tab, so the app's Worth a look
+ * can remind you two weeks ahead. The key is kept in this script's user
  * properties, private to your Google account: never in the sheet, the repo or
  * the web app. Only the figures in the Facts column are sent; the reply is
  * written to the sheet and nothing else. API use is billed to the Console
@@ -50,9 +52,14 @@ function setClaudeKey() {
   const ui = SpreadsheetApp.getUi();
   const r = ui.prompt('Claude API key', 'An API key from the Claude Console (console.anthropic.com → API keys). It is kept privately in this script, never in the sheet:', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK || !r.getResponseText().trim()) throw new Error('Cancelled; nothing changed.');
-  PropertiesService.getUserProperties().setProperty('CLAUDE_API_KEY', r.getResponseText().trim());
+  const key = r.getResponseText().trim();
+  // Asked before anything is saved, so a mistyped date changes nothing
+  const expires = askKeyExpiry_(ui, 'Claude key');
+  PropertiesService.getUserProperties().setProperty('CLAUDE_API_KEY', key);
+  recordKeyExpiry_('Claude key', expires);
   reviewSheet_();
-  ui.alert('Claude key saved privately, and the AI Review tab is ready. Now use Net Worth → Write monthly reviews automatically, then ask for a review in the app.');
+  ui.alert('Claude key saved privately, and the AI Review tab is ready.' + (expires ? ' The app will remind you two weeks before it expires on ' + expires + '.' : '')
+    + ' Now use Net Worth → Write monthly reviews automatically, then ask for a review in the app.');
 }
 
 /** The AI Review tab, set up if it isn't there. */

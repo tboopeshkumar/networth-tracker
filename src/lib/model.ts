@@ -14,6 +14,7 @@ import { STATUS_TAB, readFeedStatus, type FeedRun } from './feedStatus';
 import { HISTORY_TAB, lastHistoryCell, readRateHistory, type RatePoint } from './rateHistory';
 import { INCOME_TAB, readIncome } from './income';
 import { REVIEW_TAB, readReviews, type Review } from './review';
+import { KEYS_TAB, readKeys, type KeyExpiry } from './keys';
 
 export type Grid = Cell[][];
 export type Grids = Record<string, Grid>;
@@ -173,10 +174,10 @@ export const SPECS = {
  * formulas aren't needed, so only their values are downloaded. Daily Log and
  * Rates History grow by the day, which is where this counts.
  */
-export const VALUES_ONLY_TABS: readonly string[] = [RATES_TAB, ETORO_TAB, IBKR_TAB, IBKR_DEPOSITS_TAB, IBKR_COSTS_TAB, DAILY_TAB, STATUS_TAB, HISTORY_TAB, INCOME_TAB, REVIEW_TAB];
+export const VALUES_ONLY_TABS: readonly string[] = [RATES_TAB, ETORO_TAB, IBKR_TAB, IBKR_DEPOSITS_TAB, IBKR_COSTS_TAB, DAILY_TAB, STATUS_TAB, HISTORY_TAB, INCOME_TAB, REVIEW_TAB, KEYS_TAB];
 
 /** Read when present; a sheet without them still loads. */
-export const OPTIONAL_TABS = [JEWELLERY_TAB, RATES_TAB, ETORO_TAB, IBKR_TAB, SPECS.realEstate.tab, DAILY_TAB, STATUS_TAB, HISTORY_TAB, IBKR_DEPOSITS_TAB, IBKR_COSTS_TAB, INCOME_TAB, SPECS.cards.tab, REVIEW_TAB] as const;
+export const OPTIONAL_TABS = [JEWELLERY_TAB, RATES_TAB, ETORO_TAB, IBKR_TAB, SPECS.realEstate.tab, DAILY_TAB, STATUS_TAB, HISTORY_TAB, IBKR_DEPOSITS_TAB, IBKR_COSTS_TAB, INCOME_TAB, SPECS.cards.tab, REVIEW_TAB, KEYS_TAB] as const;
 
 // Ledger tabs aren't named here: each family-loan row in Receivables names its
 // own ledger in the "Detail Sheet" column, and those tabs are read on demand.
@@ -286,6 +287,8 @@ export interface Model {
   income: Map<string, number>;
   /** The AI Review tab: a note on each finished month; null when the sheet has no such tab. */
   reviews: Review[] | null;
+  /** When the scripts' keys expire, from the Keys tab. */
+  keys: KeyExpiry[];
 }
 
 /** A family-loan ledger's entries, addressed like a table: "ledger:" + its tab's name. */
@@ -552,7 +555,7 @@ export function buildModel(values: Grids, formulas: Grids): Model {
     c.formula = isFormula(f) ? f : null;
   }
 
-  return { tables: t, rows: R, totals, cells, summaries, ledgers, jewellery: readJewellery(values[JEWELLERY_TAB], formulas[JEWELLERY_TAB]), ratesFeed: readRatesFeed(values[RATES_TAB]).map((f) => ({ ...f, historyRef: lastHistoryCell(values[HISTORY_TAB], f.label) })), etoro: readBrokerFeed(values[ETORO_TAB]), ibkr: readBrokerFeed(values[IBKR_TAB]), daily: readDailyLog(values[DAILY_TAB]), feeds: readFeedStatus(values[STATUS_TAB]), rateHistory: readRateHistory(values[HISTORY_TAB]), ibkrDeposits: readDeposits(values[IBKR_DEPOSITS_TAB]), ibkrCosts: readCosts(values[IBKR_COSTS_TAB]), income: readIncome(values[INCOME_TAB]), reviews: readReviews(values[REVIEW_TAB]) };
+  return { tables: t, rows: R, totals, cells, summaries, ledgers, jewellery: readJewellery(values[JEWELLERY_TAB], formulas[JEWELLERY_TAB]), ratesFeed: readRatesFeed(values[RATES_TAB]).map((f) => ({ ...f, historyRef: lastHistoryCell(values[HISTORY_TAB], f.label) })), etoro: readBrokerFeed(values[ETORO_TAB]), ibkr: readBrokerFeed(values[IBKR_TAB]), daily: readDailyLog(values[DAILY_TAB]), feeds: readFeedStatus(values[STATUS_TAB]), rateHistory: readRateHistory(values[HISTORY_TAB]), ibkrDeposits: readDeposits(values[IBKR_DEPOSITS_TAB]), ibkrCosts: readCosts(values[IBKR_COSTS_TAB]), income: readIncome(values[INCOME_TAB]), reviews: readReviews(values[REVIEW_TAB]), keys: readKeys(values[KEYS_TAB]) };
 }
 
 /**
