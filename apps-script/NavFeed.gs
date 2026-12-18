@@ -73,11 +73,6 @@ function onOpen() {
     // From DailyLog.gs, if it's in this project
     .addItem('Record daily log now', 'logDaily')
     .addItem('Record daily log every night (11pm UAE)', 'installDailyLogTrigger')
-    .addSeparator()
-    // From MonthlyReview.gs, if it's in this project
-    .addItem('Set Claude key', 'setClaudeKey')
-    .addItem('Write monthly reviews now', 'writeReviews')
-    .addItem('Write monthly reviews automatically (checks every 5 minutes)', 'installReviewTrigger')
     .addToUi();
 }
 
@@ -419,47 +414,6 @@ function writePriceList_(sh, codes, found, opts) {
 
 const STATUS_TAB = 'Feed Status';
 const STATUS_HEADERS = ['Feed', 'Status', 'Message', 'Last run', 'Last success'];
-
-// When each key or token stops working, for the app to warn ahead of time.
-// Only the date is kept here; the keys themselves stay in the script's user properties.
-const KEYS_TAB = 'Keys';
-const KEYS_HEADERS = ['Key', 'Expires'];
-
-/**
- * An expiry date as typed: yyyy-mm-dd, or blank for a key that doesn't
- * expire. Returns yyyy-mm-dd or ''; throws for anything else.
- */
-function parseExpiry_(text) {
-  const t = String(text || '').trim();
-  if (!t) return '';
-  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
-  const d = m && new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  if (!d || d.getMonth() !== Number(m[2]) - 1) throw new Error('"' + t + '" isn’t a date like 2027-03-18. Nothing was changed; set the key again.');
-  return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
-}
-
-/** Records when a key expires ('' for never) in the Keys tab, one row per key. */
-function recordKeyExpiry_(key, iso) {
-  const ss = SpreadsheetApp.getActive();
-  let sh = ss.getSheetByName(KEYS_TAB);
-  if (!sh) {
-    sh = ss.insertSheet(KEYS_TAB);
-    sh.getRange(1, 1, 1, KEYS_HEADERS.length).setValues([KEYS_HEADERS]).setFontWeight('bold');
-    sh.setFrozenRows(1);
-    sh.getRange('B:B').setNumberFormat('@');
-  }
-  const last = sh.getLastRow();
-  const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(([v]) => String(v)) : [];
-  const at = names.indexOf(key);
-  const row = at >= 0 ? at + 2 : Math.max(last + 1, 2);
-  sh.getRange(row, 1, 1, 2).setValues([[key, iso]]);
-}
-
-/** Asks when a key expires, after it's been entered; '' for never. */
-function askKeyExpiry_(ui, key) {
-  const r = ui.prompt(key + ': when does it expire?', 'The date it stops working, like 2027-03-18, so the app can remind you before it does. Leave blank if it doesn’t expire.', ui.ButtonSet.OK_CANCEL);
-  return r.getSelectedButton() === ui.Button.OK ? parseExpiry_(r.getResponseText()) : '';
-}
 
 /**
  * Runs one feed and records how it went in the Feed Status tab: OK, Warning

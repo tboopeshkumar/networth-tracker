@@ -286,25 +286,3 @@ test('the summary points at Worth a look when a check flags something, and says 
   assert.ok(pill(3).includes('3 things'));
   assert.ok(!pill(0).includes('worth a look'));
 });
-
-test('monthly review: the note, a month being written, and the button to ask for one', async () => {
-  const { MonthlyReview } = await import('../src/components/dashboard/MonthlyReview');
-  const { lastFinishedMonth } = await import('../src/lib/review');
-  const { todaySerial } = await import('../src/lib/format');
-  const month = lastFinishedMonth(todaySerial());
-  const before = lastFinishedMonth(isoToSerial(`${month}-01`));
-  const note = (m: string, review: string) => ({ month: m, facts: '{}', review, written: review ? 46300 : null, model: '', _row: 1 });
-  const show = (reviews: ReturnType<typeof note>[] | null, feeds: unknown[] = []) =>
-    renderToStaticMarkup(<MonthlyReview model={{ reviews, feeds } as never} canEdit onEdit={() => {}} />).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-
-  const written = show([note(month, 'Saved AED 6,000, 60% of income.\n- More than usual.\n- Mostly the UAE bank.'), note(before, 'Older.')]);
-  assert.match(written, /in review/);
-  assert.match(written, /Saved AED 6,000, 60% of income\. More than usual\. Mostly the UAE bank\./);
-  assert.match(written, /Write again/);
-  assert.match(written, /Earlier reviews \(1\)/);
-
-  assert.match(show([note(month, '')]), /being written in the sheet/);
-  assert.match(show([note(month, '')], [{ feed: 'Claude review', status: 'Error', message: 'Claude is busy (529); the next check tries again.' }]), /couldn’t write .* busy/);
-  assert.match(show([note(before, 'Older.')]), /Write \w+’s review/, 'last month not asked for yet: the button, with the latest note there is');
-  assert.match(show(null), /Set Claude key/);
-});

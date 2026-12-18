@@ -258,7 +258,6 @@ apps-script/RatesFeed.gs     daily 22C gold and AED → INR rates
 apps-script/EtoroFeed.gs     daily eToro positions (read-only API key)
 apps-script/IbkrFeed.gs      daily IBKR positions (Flex Web Service)
 apps-script/DailyLog.gs      nightly record of each Net Worth line, for "What changed"
-apps-script/MonthlyReview.gs has Claude write the monthly review
 tools/                       fixture builder, git hooks
 .github/workflows/deploy.yml build, test, check and publish
 ```
@@ -359,18 +358,6 @@ Invested capital and net worth move by themselves from one day to the next: AED 
 The log also keeps the eToro and IBKR feeds' total invested each night, and the app turns the rise in those totals, and in the Mutual Funds line's invested, into **Monthly investments**. That's the change in each one's invested figure, not a list of transfers: profit from a sale left in a broker account counts too, and funds only move when their Invested column is updated. For IBKR the real deposits can be used instead: add a **Cash Transactions** section to the Flex Query (option *Deposits & Withdrawals*) and set its period to *Last 365 Calendar Days*; `IbkrFeed.gs` then keeps every deposit and withdrawal in an `IBKR Deposits` tab, adding new ones to what's there, and the app adds them up by month.
 
 The section appears from the day after the first record. The same comparison against a week, a month and a year ago sits at the end of the dashboard under **Changes over time**; each opens once the log reaches back that far. *Worth a look* flags the log if it stops recording. Rows older than 400 days are removed.
-
-### Monthly review, written by Claude
-
-The **Monthly review** card, under the summary, gives the last finished month in a few lines: what was saved and its share of income, how that compares with earlier months, where money went, and how much of any change was the market or the AED → INR rate. The app works out the figures, with the same calculations as its cards, and **Write November's review** puts them in an `AI Review` tab. `apps-script/MonthlyReview.gs`, in the sheet, sends them to Claude (Claude Opus 5.5) and writes the note beside them, and the app shows it. The key never reaches the app.
-
-1. In the [Claude Console](https://console.anthropic.com/), create an API key. API use is billed to the Console account, separately from any Claude subscription; a review costs a few cents.
-2. In **Extensions → Apps Script**, add a script file, paste `MonthlyReview.gs`, and paste the updated `NavFeed.gs` (menu items). Save and reload the sheet.
-3. **Net Worth → Set Claude key**. It's kept in the script's user properties, private to your Google account, and the `AI Review` tab is set up. It then asks when the key expires (like `2027-03-18`, or blank if it doesn't): that date alone goes in a `Keys` tab, and *Worth a look* says so from two weeks before it, and again once it has expired. Setting a new key the same way replaces the date.
-4. **Net Worth → Write monthly reviews automatically (checks every 5 minutes)**.
-5. In the app, after a month ends (and its income is on the Income tab), tap **Write *month*'s review**. It appears within about 5 minutes; tap Refresh. **Write again** asks for a fresh one.
-
-Only what's in the tab's Facts column is sent: the month's saving and income, the monthly record, the biggest lines' changes from the daily log, and the titles of anything *Worth a look* flags. It's told to describe what happened, not to give advice. A failed try shows on the card and in *Feed Status*, and is tried again at the next check.
 
 ### Daily mutual fund NAVs
 

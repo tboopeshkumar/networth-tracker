@@ -7,9 +7,6 @@ import {
   type JewelId, type LedgerId, type Model, type Row, type SpecId, type SummaryId, type TableId,
 } from './model';
 import type { SheetData } from './sheets';
-import { runChecks } from './checks';
-import { monthName } from './review';
-import { planReview, reviewFacts } from './reviewFacts';
 import {
   V, planCellEdit, planInsert, planMetalPurchase, planRemove, planReorder, planRowEdit, planTrendRates,
   type CellRefLike, type CellValue, type Change, type Edit, type ExecContext, type Plan, type SetOp,
@@ -59,9 +56,7 @@ export type EditRequest =
   | { kind: 'remove'; id: RemovableRow | LedgerId; key: string }
   | { kind: 'reorder'; id: ReorderableId; keys: string[] }
   /** add the AED → INR rate column to Monthly Trend */
-  | { kind: 'trendRates' }
-  /** ask the sheet's script for a month's review, yyyy-mm */
-  | { kind: 'review'; month: string };
+  | { kind: 'trendRates' };
 
 /** Tables whose rows can be put in a chosen order, which is kept in the sheet itself. */
 export type ReorderableId = 'bankInr' | 'bankAed' | 'mf' | 'equity';
@@ -886,14 +881,5 @@ export function editorFor(model: Model, data: SheetData, req: EditRequest): Edit
       build: () => ({ plan: planTrendRates(model, data), warn: [] }),
     };
     case 'remove': return removeEditor(model, req.id, rowsOf(model, req.id).find((r) => r._key === req.key));
-    case 'review': {
-      const again = model.reviews?.some((r) => r.month === req.month && r.review);
-      return {
-        title: `${again ? 'Write again' : 'Write'}: ${monthName(req.month)} in review`,
-        hint: 'Puts the month’s figures (saving against income, what moved and why, the monthly record and anything flagged) into the AI Review tab. The sheet’s script sends them to Claude and writes the review there within about 5 minutes. Nothing else leaves the sheet.',
-        fields: [],
-        build: () => ({ plan: planReview(data, req.month, reviewFacts(model, req.month, runChecks(model, data.values, true).map((c) => c.title))), warn: [] }),
-      };
-    }
   }
 }

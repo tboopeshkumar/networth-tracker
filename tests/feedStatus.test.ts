@@ -69,18 +69,3 @@ withFixture('NPS schemes with units but no value are flagged, with or without a 
   const priced = model([]);
   assert.ok(!runChecks(priced.m, priced.values, true).some((c) => c.id === 'nps-unpriced'), 'not when priced');
 });
-
-withFixture('a key about to expire, or expired, is worth a look; one far off or without a date is not', async () => {
-  const { KEYS_TAB, readKeys } = await import('../src/lib/keys');
-  const { serialToIso } = await import('../src/lib/format');
-  const day = (n: number) => serialToIso(todaySerial() + n);
-  const grid = [['Key', 'Expires'], ['Claude key', day(10)], ['IBKR token', day(-2)], ['eToro keys', day(60)], ['Other key', '']];
-  assert.deepEqual(readKeys(grid).map((k) => k.expires === null ? null : k.expires - todaySerial()), [10, -2, 60, null]);
-  const f = fixture();
-  f.values[KEYS_TAB] = grid;
-  const checks = runChecks(buildModel(f.values, f.formulas), f.values, true).filter((c) => c.id.startsWith('key-'));
-  assert.deepEqual(checks.map((c) => c.id), ['key-Claude key', 'key-IBKR token']);
-  assert.match(checks[0].title, /The Claude key expires in 10 days/);
-  assert.match(checks[0].detail, /Net Worth → Set Claude key/);
-  assert.match(checks[1].title, /The IBKR token expired on/);
-});

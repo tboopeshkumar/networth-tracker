@@ -4,7 +4,7 @@
 // invested as "Invested: eToro (USD)". Comparing what the sheet
 // says now with the last day before today shows what moved, and why a total did.
 
-import { isNum, isoToSerial, n0, serialToIso, todaySerial, type Cell } from './format';
+import { isNum, isoToSerial, n0, todaySerial, type Cell } from './format';
 import type { Grid, Model, NetWorthRow } from './model';
 
 export const DAILY_TAB = 'Daily Log';
@@ -138,22 +138,6 @@ export function lastDay(model: Model, today = todaySerial()): Changes | null {
   const now = Object.entries(latest.lines).map(([asset, l]) => ({ asset, row: rowOf.get(asset) ?? null, invested: n0(l.invested), current: n0(l.current) }));
   return { ...compare(base, now, n0(latest.rates['AED → INR'])), until: latest.day };
 }
-
-/**
- * What changed over a calendar month (yyyy-mm): the last record before it
- * began against the last one in it. `null` unless the log covers the month.
- */
-export function changesOverMonth(model: Model, month: string): Changes | null {
-  const start = isoToSerial(`${month}-01`);
-  const base = model.daily.filter((d) => d.day < start).at(-1);
-  const end = model.daily.filter((d) => serialMonth(d.day) === month).at(-1);
-  if (!base || !end) return null;
-  const rowOf = new Map(model.rows.networth.map((r) => [String(r.asset), r]));
-  const now = Object.entries(end.lines).map(([asset, l]) => ({ asset, row: rowOf.get(asset) ?? null, invested: n0(l.invested), current: n0(l.current) }));
-  return { ...compare(base, now, n0(end.rates['AED → INR'])), until: end.day };
-}
-
-const serialMonth = (day: number) => serialToIso(day).slice(0, 7);
 
 /** The lines as they were on `base` against `now`, each change split into its parts. */
 function compare(base: DaySnapshot, now: { asset: string; row: NetWorthRow | null; invested: number; current: number }[], rateNow: number): Changes {
