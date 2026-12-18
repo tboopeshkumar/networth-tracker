@@ -59,7 +59,12 @@ function scripts(sheets: Record<string, Sheet>, fetch: Fetch, props: Record<stri
       flush() {},
     },
     UrlFetchApp: { fetch: (url: string) => { const r = fetch(url); return { getResponseCode: () => r.code ?? 200, getContentText: () => r.text ?? '' }; } },
-    Utilities: { formatDate: (d: Date, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d), sleep() {}, getUuid: () => 'id' },
+    // The day as yyyy-mm-dd whatever the pattern, but for the hour (H) and ISO weekday (u)
+    Utilities: { formatDate: (d: Date, zone: string, fmt?: string) => {
+      if (fmt === 'H') return String(Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' }).format(d)));
+      if (fmt === 'u') return String(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short' }).format(d)) + 1);
+      return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    }, sleep() {}, getUuid: () => 'id' },
     // Every key and token is 'key'; what a script saves for itself starts empty
     PropertiesService: { getUserProperties: () => ({
       getProperty: (k: string) => (k in props ? props[k] : /PENDING/.test(k) ? null : 'key'),
@@ -505,5 +510,50 @@ test('IBKR: an empty statement is refused and the tab kept', () => {
   const before = JSON.stringify(sheets['IBKR Feed'].rows);
   assert.throws(() => runInNewContext('refreshIbkr()', s), /no holdings/);
   assert.equal(JSON.stringify(sheets['IBKR Feed'].rows), before);
+  assert.equal(status(sheets, 'IBKR')?.[1], 'Error');
+});
+
+test('IBKR: the hourly check takes the statement once it carries the latest US session, then rests till the next', () => {
+  const props: Record<string, string> = {};
+  const sheets: Record<string, Sheet> = { 'IBKR Feed': brokerTab() };
+  const s = scripts(sheets, () => ({}), props);
+  let asOf = '2026-12-16';
+  let fetched = 0;
+  s.fetchFlexStatement_ = () => { fetched++; return {}; };
+  s.flexToPlain_ = () => ({ asOf, base: 'USD', cash: 0, hasCash: true,
+    positions: [{ symbol: 'AAA', description: 'A', assetCategory: 'STK', position: '10', positionValue: '2300', costBasisMoney: '1500', fxRateToBase: '1', levelOfDetail: 'SUMMARY' }] });
+  const at = (iso: string) => s.refreshIbkrWhenOut(new Date(iso));
+
+  // Fri 18 Dec: Thursday's session closes at 2:30am IST
+  at('2026-12-18T01:30:00+05:30');
+  assert.equal(fetched, 0, 'nothing before 2am IST');
+  at('2026-12-18T02:10:00+05:30');
+  assert.equal(fetched, 1);
+  assert.equal(props.IBKR_FRESH_FOR, '2026-12-16', 'before the US close (2:30am IST), Wednesday\'s is the latest');
+  at('2026-12-18T02:40:00+05:30');
+  assert.equal(fetched, 2);
+  assert.equal(props.IBKR_FRESH_FOR, '2026-12-16', 'still Wednesday\'s statement after the close: try again next hour');
+  asOf = '2026-12-17';
+  at('2026-12-18T03:40:00+05:30');
+  assert.equal(fetched, 3);
+  assert.equal(props.IBKR_FRESH_FOR, '2026-12-17');
+  at('2026-12-18T04:40:00+05:30');
+  at('2026-12-18T11:40:00+05:30');
+  assert.equal(fetched, 3, 'rests once it has it');
+
+  // Saturday morning IST has Friday's session; Sunday and Monday morning nothing new
+  asOf = '2026-12-18';
+  at('2026-12-19T03:10:00+05:30');
+  assert.equal(props.IBKR_FRESH_FOR, '2026-12-18');
+  const n = fetched;
+  at('2026-12-20T03:10:00+05:30');
+  at('2026-12-21T03:10:00+05:30');
+  assert.equal(fetched, n);
+
+  // A failed try is quiet till the window's last hour
+  s.fetchFlexStatement_ = () => { throw new Error('IBKR is still generating the statement.'); };
+  at('2026-12-23T03:10:00+05:30');
+  assert.notEqual(status(sheets, 'IBKR')?.[1], 'Error');
+  assert.throws(() => at('2026-12-23T11:10:00+05:30'), /still generating/);
   assert.equal(status(sheets, 'IBKR')?.[1], 'Error');
 });

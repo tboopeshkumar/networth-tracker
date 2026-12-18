@@ -12,7 +12,8 @@
  * stores the token and query ID in this script's user properties, private to
  * your Google account, never in the sheet or the repo.
  *
- * Flex reports are statements: values are as of the last close.
+ * Flex reports are statements: values are as of the last close. The scheduled
+ * refresh (refreshIbkrWhenOut, hourly) takes each one as soon as IBKR has it.
  *
  * The tab, rewritten on every refresh, amounts in the account's base currency:
  *   A Symbol  B Name  C Type  D Units  E Invested (USD)  F Value (USD)  G P&L (USD)  H Refreshed
@@ -44,6 +45,10 @@ const IBKR_COSTS_TAB = 'IBKR Costs';
 const IBKR_WAIT = 3 * 60 * 1000;
 const IBKR_PENDING = 'IBKR_FLEX_PENDING';
 const IBKR_PENDING_FOR = 30 * 60 * 1000;
+// The scheduled refresh checks every hour in this window (IST) until it has the
+// statement for the latest US session, then stops till the next one
+const IBKR_WINDOW = [2, 12];
+const IBKR_FRESH = 'IBKR_FRESH_FOR';
 const IBKR_FLEX = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService';
 
 /* ---------- token ---------- */
@@ -169,7 +174,10 @@ function flexToPlain_(root) {
   const cashRows = section('CashReport', 'CashReportCurrency');
   const summary = cashRows.find((c) => c.currency === 'BASE_SUMMARY');
   const info = section('AccountInformation', 'AccountInformation')[0] || {};
+  // The last day the statement covers, yyyy-mm-dd: the session its values are from
+  const to = st.getAttribute && st.getAttribute('toDate');
   return {
+    asOf: to ? to.getValue().replace(/^(\d{4})-?(\d{2})-?(\d{2}).*/, '$1-$2-$3') : '',
     base: info.currency || (positions[0] && positions[0].currency) || 'USD',
     positions,
     cash: summary ? flexNum_(summary.endingCash) : 0,
@@ -303,9 +311,56 @@ function writeIbkrCosts_(costs) {
 /* ---------- refresh ---------- */
 
 function refreshIbkr() {
-  runFeed_('IBKR', refreshIbkr_);
+  runFeed_('IBKR', (warn) => markIbkrFresh_(refreshIbkr_(warn), lastUsSession_(new Date())));
 }
 
+/**
+ * The US session a statement should carry by now, yyyy-mm-dd in New York:
+ * today's once the market has closed at 4pm there, else the weekday before.
+ * Holidays aren't known; on one the hourly check runs to the end of its window.
+ */
+function lastUsSession_(now) {
+  const zone = 'America/New_York';
+  const day = 864e5;
+  let d = Number(Utilities.formatDate(now, zone, 'H')) >= 16 ? now : new Date(now.getTime() - day);
+  while (Number(Utilities.formatDate(d, zone, 'u')) > 5) d = new Date(d.getTime() - day);
+  return Utilities.formatDate(d, zone, 'yyyy-MM-dd');
+}
+
+/**
+ * The scheduled refresh, run every hour: once the statement for the latest
+ * US session is in, the rest of the day's runs do nothing. IBKR publishes it
+ * some hours after the close, at no fixed time, so this takes it as soon as
+ * it's out. A failed try is left quietly to the next hour; the window's last
+ * one reports it in Feed Status.
+ */
+function refreshIbkrWhenOut(at) {
+  // A trigger passes its event; a test passes the time
+  const now = at && typeof at.getTime === 'function' ? at : new Date();
+  const hour = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'H'));
+  if (hour < IBKR_WINDOW[0] || hour >= IBKR_WINDOW[1]) return;
+  const want = lastUsSession_(now);
+  if (PropertiesService.getUserProperties().getProperty(IBKR_FRESH) === want) return;
+  const warnings = [];
+  let asOf;
+  try {
+    asOf = refreshIbkr_((msg) => { warnings.push(msg); console.warn(msg); });
+  } catch (e) {
+    if (hour + 1 < IBKR_WINDOW[1]) return;
+    feedStatus_('IBKR', 'Error', e.message);
+    throw e;
+  }
+  feedStatus_('IBKR', warnings.length ? 'Warning' : 'OK', warnings.join(' '));
+  markIbkrFresh_(asOf, want);
+}
+
+/** Note that the statement for this session is in, so the hourly check stops till the next */
+function markIbkrFresh_(asOf, want) {
+  // A statement that doesn't say its day is taken as it is
+  if (!asOf || asOf >= want) PropertiesService.getUserProperties().setProperty(IBKR_FRESH, want);
+}
+
+/** Refresh the tab from a new statement; the day the statement is as of, yyyy-mm-dd, or '' */
 function refreshIbkr_(warn) {
   const stmt = flexToPlain_(fetchFlexStatement_());
   if (!stmt.hasCash) warn('No Cash Report in the IBKR Flex Query, so cash is counted as 0. Add the Cash Report section to include it.');
@@ -339,13 +394,14 @@ function refreshIbkr_(warn) {
       warn('IBKR costs not recorded: ' + e.message + '.');
     }
   }
+  return stmt.asOf || '';
 }
 
 function installIbkrTrigger() {
   ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'refreshIbkr')
+    .filter((t) => t.getHandlerFunction() === 'refreshIbkr' || t.getHandlerFunction() === 'refreshIbkrWhenOut')
     .forEach((t) => ScriptApp.deleteTrigger(t));
-  // Statements carry the previous session's close; 8am IST is well after it
-  ScriptApp.newTrigger('refreshIbkr').timeBased().everyDays(1).atHour(8).inTimezone('Asia/Kolkata').create();
-  SpreadsheetApp.getActive().toast('IBKR will refresh every morning around 8am IST.', 'Net Worth', 6);
+  // Statements carry the previous session's close, out some hours after it: checked hourly until it's in
+  ScriptApp.newTrigger('refreshIbkrWhenOut').timeBased().everyHours(1).create();
+  SpreadsheetApp.getActive().toast('IBKR will refresh as soon as each day\'s statement is out, checking hourly from 2am IST.', 'Net Worth', 8);
 }

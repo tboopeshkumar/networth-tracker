@@ -224,7 +224,8 @@ function installEtoroTrigger() {
   ScriptApp.getProjectTriggers()
     .filter((t) => t.getHandlerFunction() === 'refreshEtoro')
     .forEach((t) => ScriptApp.deleteTrigger(t));
-  // US markets close at 1:30–2:30am IST, so 7am picks up the previous session's close
-  ScriptApp.newTrigger('refreshEtoro').timeBased().everyDays(1).atHour(7).inTimezone('Asia/Kolkata').create();
-  SpreadsheetApp.getActive().toast('eToro will refresh every morning around 7am IST.', 'Net Worth', 6);
+  // Prices are live: US markets close at 2:30am IST (1:30 in the US summer), and the
+  // trigger runs within the hour it's set for, so 3am has the close by 4am
+  ScriptApp.newTrigger('refreshEtoro').timeBased().everyDays(1).atHour(3).inTimezone('Asia/Kolkata').create();
+  SpreadsheetApp.getActive().toast('eToro will refresh every night between 3 and 4am IST, after the US close.', 'Net Worth', 6);
 }

@@ -63,12 +63,12 @@ function onOpen() {
     // From EtoroFeed.gs, if it's in this project
     .addItem('Set eToro keys', 'setEtoroKeys')
     .addItem('Refresh eToro now', 'refreshEtoro')
-    .addItem('Refresh eToro daily (7am IST)', 'installEtoroTrigger')
+    .addItem('Refresh eToro daily (3–4am IST, after the US close)', 'installEtoroTrigger')
     .addSeparator()
     // From IbkrFeed.gs, if it's in this project
     .addItem('Set IBKR token', 'setIbkrToken')
     .addItem('Refresh IBKR now', 'refreshIbkr')
-    .addItem('Refresh IBKR daily (8am IST)', 'installIbkrTrigger')
+    .addItem('Refresh IBKR daily (as soon as the statement is out)', 'installIbkrTrigger')
     .addSeparator()
     // From DailyLog.gs, if it's in this project
     .addItem('Record daily log now', 'logDaily')
