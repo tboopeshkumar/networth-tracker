@@ -73,6 +73,11 @@ function onOpen() {
     // From DailyLog.gs, if it's in this project
     .addItem('Record daily log now', 'logDaily')
     .addItem('Record daily log every night (11pm UAE)', 'installDailyLogTrigger')
+    .addSeparator()
+    // From MonthlyReview.gs, if it's in this project
+    .addItem('Set Claude key', 'setClaudeKey')
+    .addItem('Write monthly reviews now', 'writeReviews')
+    .addItem('Write monthly reviews automatically (checks every 5 minutes)', 'installReviewTrigger')
     .addToUi();
 }
 

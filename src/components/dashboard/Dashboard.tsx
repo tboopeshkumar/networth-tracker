@@ -15,6 +15,7 @@ import { Allocation } from './Allocation';
 import { Checks } from './Checks';
 import { Holdings } from './Holdings';
 import { MonthlyInvested } from './MonthlyInvested';
+import { MonthlyReview } from './MonthlyReview';
 import { SavingVsIncome } from './SavingVsIncome';
 import { Movers, MoversOverTime } from './Movers';
 import { Positions } from './Positions';
@@ -129,6 +130,8 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
   return (
     <>
       <Summary model={model} flagged={checks.length} onFlagged={toChecks} />
+      {/* Last month in a few lines, written by Claude through the sheet's script */}
+      <MonthlyReview model={model} canEdit={canEdit} onEdit={onEdit} />
       {/* What moved since the last daily record, for sheets that keep one */}
       <Movers model={model} linkOf={linkOf} onDrill={drill} />
       {/* Cash first: the balances checked most often, straight after the summary */}

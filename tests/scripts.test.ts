@@ -49,7 +49,7 @@ class Sheet {
   deleteRows(at: number, n: number) { this.rows.splice(at - 1, n); }
 }
 
-type Fetch = (url: string) => { code?: number; text?: string };
+type Fetch = (url: string, opts?: { headers?: Record<string, string>; payload?: string }) => { code?: number; text?: string };
 
 /** All the scripts loaded together, as Apps Script would, over the given sheets and web. */
 function scripts(sheets: Record<string, Sheet>, fetch: Fetch, props: Record<string, string> = {}) {
@@ -58,7 +58,7 @@ function scripts(sheets: Record<string, Sheet>, fetch: Fetch, props: Record<stri
       getActive: () => ({ getSheetByName: (n: string) => sheets[n] ?? null, insertSheet: (n: string) => (sheets[n] = new Sheet()), toast() {} }),
       flush() {},
     },
-    UrlFetchApp: { fetch: (url: string) => { const r = fetch(url); return { getResponseCode: () => r.code ?? 200, getContentText: () => r.text ?? '' }; } },
+    UrlFetchApp: { fetch: (url: string, opts?: { headers?: Record<string, string>; payload?: string }) => { const r = fetch(url, opts); return { getResponseCode: () => r.code ?? 200, getContentText: () => r.text ?? '' }; } },
     // The day as yyyy-mm-dd whatever the pattern, but for the hour (H) and ISO weekday (u)
     Utilities: { formatDate: (d: Date, zone: string, fmt?: string) => {
       if (fmt === 'H') return String(Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' }).format(d)));
@@ -78,7 +78,7 @@ function scripts(sheets: Record<string, Sheet>, fetch: Fetch, props: Record<stri
     } }) },
     console: { warn() {}, log() {} },
   };
-  const code = ['NavFeed', 'RatesFeed', 'EtoroFeed', 'IbkrFeed', 'DailyLog']
+  const code = ['NavFeed', 'RatesFeed', 'EtoroFeed', 'IbkrFeed', 'DailyLog', 'MonthlyReview']
     .map((f) => readFileSync(new URL(`../apps-script/${f}.gs`, import.meta.url), 'utf8')).join('\n');
   // Top-level functions become properties of the context, so a test can call or replace them
   runInNewContext(code, ctx);
@@ -556,4 +556,42 @@ test('IBKR: the hourly check takes the statement once it carries the latest US s
   assert.notEqual(status(sheets, 'IBKR')?.[1], 'Error');
   assert.throws(() => at('2026-12-23T11:10:00+05:30'), /still generating/);
   assert.equal(status(sheets, 'IBKR')?.[1], 'Error');
+});
+
+test('Monthly review: a waiting month is sent to Claude with the key, and the note written beside it; others are left', () => {
+  const facts = JSON.stringify({ month: 'November 2026', saving: { incomeAed: 10000, savedAed: 6000 } });
+  const sheets: Record<string, Sheet> = { 'AI Review': new Sheet([
+    ['Month', 'Facts', 'Review', 'Written', 'Model'],
+    ['2026-10', '{"month":"October 2026"}', 'Already written.', '', 'm'],
+    ['2026-11', facts, '', '', ''],
+  ]) };
+  const sent: { headers?: Record<string, string>; payload?: string }[] = [];
+  let reply: { code?: number; text?: string } = { text: JSON.stringify({ model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'November: saved AED 6,000.\n- More than usual.' }] }) };
+  const s = scripts(sheets, (url, opts) => { assert.match(url, /api\.anthropic\.com\/v1\/messages$/); sent.push(opts ?? {}); return reply; }, { CLAUDE_API_KEY: 'k' });
+
+  runInNewContext('writeReviews()', s);
+  assert.equal(sent.length, 1, 'only the month without a review');
+  assert.equal(sent[0].headers?.['x-api-key'], 'k');
+  const body = JSON.parse(sent[0].payload!);
+  assert.equal(body.model, 'claude-opus-5-5');
+  assert.ok(body.messages[0].content.includes(facts), 'the figures as the app wrote them');
+  const row = sheets['AI Review'].rows[2];
+  assert.equal(row[2], 'November: saved AED 6,000.\n- More than usual.');
+  assert.equal(Object.prototype.toString.call(row[3]), '[object Date]');
+  assert.equal(row[4], 'claude-opus-5-5');
+  assert.equal(sheets['AI Review'].rows[1][2], 'Already written.');
+  assert.equal(status(sheets, 'Claude review')?.[1], 'OK');
+
+  // Nothing waiting: no call at all
+  runInNewContext('writeReviews()', s);
+  assert.equal(sent.length, 1);
+
+  // A refusal or a failed call leaves the month waiting, and says why
+  sheets['AI Review'].rows.push(['2026-12', facts, '', '', '']);
+  reply = { text: JSON.stringify({ stop_reason: 'refusal', content: [] }) };
+  assert.throws(() => runInNewContext('writeReviews()', s), /declined/);
+  assert.equal(sheets['AI Review'].rows[3][2], '');
+  assert.equal(status(sheets, 'Claude review')?.[1], 'Error');
+  reply = { code: 401, text: '{"error":{"message":"invalid x-api-key"}}' };
+  assert.throws(() => runInNewContext('writeReviews()', s), /Set Claude key/);
 });
