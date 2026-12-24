@@ -6,7 +6,7 @@ import { totalDrift, type Grids, type Model } from './model';
 export interface Check { id: string; title: string; detail: string }
 
 /** How long before a key expires Worth a look starts saying so */
-export const KEY_WARN_DAYS = 30;
+export const KEY_WARN_DAYS = 10;
 
 /** Where each key the sheet's scripts use is made again */
 const KEY_SOURCE: Record<string, string> = {

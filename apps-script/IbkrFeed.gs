@@ -66,7 +66,7 @@ function setIbkrToken() {
   const expires = askKeyExpiry_(ui, 'IBKR token');
   PropertiesService.getUserProperties().setProperties({ IBKR_FLEX_TOKEN: token, IBKR_FLEX_QUERY: query });
   recordKeyExpiry_('IBKR token', expires);
-  ui.alert('IBKR token saved privately.' + (expires ? ' The app will start reminding you a month before it expires on ' + expires + '.' : '') + ' Now use Net Worth → Refresh IBKR now.');
+  ui.alert('IBKR token saved privately.' + (expires ? ' The app will start reminding you 10 days before it expires on ' + expires + '.' : '') + ' Now use Net Worth → Refresh IBKR now.');
 }
 
 /* ---------- Flex Web Service ---------- */

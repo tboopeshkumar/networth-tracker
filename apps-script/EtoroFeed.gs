@@ -41,7 +41,7 @@ function setEtoroKeys() {
   const expires = askKeyExpiry_(ui, 'eToro keys');
   PropertiesService.getUserProperties().setProperties({ ETORO_API_KEY: apiKey, ETORO_USER_KEY: userKey });
   recordKeyExpiry_('eToro keys', expires);
-  ui.alert('eToro keys saved privately.' + (expires ? ' The app will start reminding you a month before they expire on ' + expires + '.' : '') + ' Now use Net Worth → Refresh eToro now.');
+  ui.alert('eToro keys saved privately.' + (expires ? ' The app will start reminding you 10 days before they expire on ' + expires + '.' : '') + ' Now use Net Worth → Refresh eToro now.');
 }
 
 function etoroGet_(path) {
