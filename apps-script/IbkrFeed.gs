@@ -62,8 +62,11 @@ function setIbkrToken() {
   };
   const token = ask('IBKR Flex token (1 of 2)', 'The Flex Web Service token (Performance & Reports → Flex Queries → Flex Web Service Configuration):');
   const query = ask('IBKR Flex Query ID (2 of 2)', 'The Query ID of your Activity Flex Query (Open Positions + Cash Report):');
+  // Asked before anything is saved, so a mistyped date changes nothing
+  const expires = askKeyExpiry_(ui, 'IBKR token');
   PropertiesService.getUserProperties().setProperties({ IBKR_FLEX_TOKEN: token, IBKR_FLEX_QUERY: query });
-  ui.alert('IBKR token saved privately. Now use Net Worth → Refresh IBKR now.');
+  recordKeyExpiry_('IBKR token', expires);
+  ui.alert('IBKR token saved privately.' + (expires ? ' The app will start reminding you a month before it expires on ' + expires + '.' : '') + ' Now use Net Worth → Refresh IBKR now.');
 }
 
 /* ---------- Flex Web Service ---------- */
@@ -95,7 +98,9 @@ function fetchFlexStatement_() {
   if (!ref) {
     const sent = flexGet_('SendRequest', { t: token, q: query });
     if (flexText_(sent, 'Status') !== 'Success') {
-      throw new Error('IBKR refused the request (' + flexText_(sent, 'ErrorCode') + '): ' + flexText_(sent, 'ErrorMessage')
+      const code = flexText_(sent, 'ErrorCode');
+      if (code === '1012') throw new Error('The IBKR token has expired. Generate a new one in Flex Web Service Configuration, then use Net Worth → Set IBKR token.');
+      throw new Error('IBKR refused the request (' + code + '): ' + flexText_(sent, 'ErrorMessage').replace(/\.+$/, '')
         + '. An expired token needs a new one from Flex Web Service Configuration, then Set IBKR token.');
     }
     ref = flexText_(sent, 'ReferenceCode');

@@ -557,3 +557,16 @@ test('IBKR: the hourly check takes the statement once it carries the latest US s
   assert.throws(() => at('2026-12-23T11:10:00+05:30'), /still generating/);
   assert.equal(status(sheets, 'IBKR')?.[1], 'Error');
 });
+
+test('Key expiry: a typed date is checked and kept in the Keys tab, one row per key', () => {
+  const sheets: Record<string, Sheet> = {};
+  const s = scripts(sheets, () => ({}));
+  assert.equal(s.parseExpiry_('2027-3-8'), '2027-03-08');
+  assert.equal(s.parseExpiry_('  '), '');
+  assert.throws(() => s.parseExpiry_('2027-02-30'), /isn’t a date/);
+  assert.throws(() => s.parseExpiry_('next March'), /isn’t a date/);
+  s.recordKeyExpiry_('eToro keys', '2027-03-18');
+  s.recordKeyExpiry_('IBKR token', '');
+  s.recordKeyExpiry_('eToro keys', '2027-06-18');
+  assert.deepEqual(sheets.Keys.rows.filter((r) => r[0] !== ''), [['Key', 'Expires'], ['eToro keys', '2027-06-18'], ['IBKR token', '']]);
+});

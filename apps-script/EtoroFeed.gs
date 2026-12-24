@@ -38,8 +38,10 @@ function setEtoroKeys() {
   };
   const apiKey = ask('eToro API key (1 of 2)', 'The public API key from the eToro API portal:');
   const userKey = ask('eToro user key (2 of 2)', 'Your user key (eToro → Settings → Trading → API Key Management). Use a Real, Read-only key:');
+  const expires = askKeyExpiry_(ui, 'eToro keys');
   PropertiesService.getUserProperties().setProperties({ ETORO_API_KEY: apiKey, ETORO_USER_KEY: userKey });
-  ui.alert('eToro keys saved privately. Now use Net Worth → Refresh eToro now.');
+  recordKeyExpiry_('eToro keys', expires);
+  ui.alert('eToro keys saved privately.' + (expires ? ' The app will start reminding you a month before they expire on ' + expires + '.' : '') + ' Now use Net Worth → Refresh eToro now.');
 }
 
 function etoroGet_(path) {

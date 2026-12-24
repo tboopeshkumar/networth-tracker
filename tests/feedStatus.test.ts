@@ -69,3 +69,19 @@ withFixture('NPS schemes with units but no value are flagged, with or without a 
   const priced = model([]);
   assert.ok(!runChecks(priced.m, priced.values, true).some((c) => c.id === 'nps-unpriced'), 'not when priced');
 });
+
+withFixture('a key about to expire, or expired, is worth a look; one far off or without a date is not', async () => {
+  const { KEYS_TAB, readKeys } = await import('../src/lib/keys');
+  const { serialToIso } = await import('../src/lib/format');
+  const day = (n: number) => serialToIso(todaySerial() + n);
+  const grid = [['Key', 'Expires'], ['IBKR token', day(10)], ['eToro keys', day(-2)], ['Other key', day(31)], ['Old key', '']];
+  assert.deepEqual(readKeys(grid).map((k) => k.expires === null ? null : k.expires - todaySerial()), [10, -2, 31, null]);
+  const f = fixture();
+  f.values[KEYS_TAB] = grid;
+  const checks = runChecks(buildModel(f.values, f.formulas), f.values, true).filter((c) => c.id.startsWith('key-'));
+  assert.deepEqual(checks.map((c) => c.id), ['key-IBKR token', 'key-eToro keys']);
+  assert.match(checks[0].title, /The IBKR token expires in 10 days/);
+  assert.match(checks[0].detail, /Flex Web Service Configuration.*Net Worth → Set IBKR token\./);
+  assert.match(checks[1].title, /The eToro keys expired on/);
+  assert.match(checks[1].detail, /Net Worth → Set eToro keys\./);
+});
