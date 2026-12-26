@@ -1,5 +1,5 @@
 // The "Keys" tab: when each key or token the sheet's scripts use stops
-// working, as entered when it was set (Net Worth → Set Claude key). Only the
+// working, as entered when it was set (Net Worth → Set IBKR token). Only the
 // dates are in the sheet; the keys stay in the scripts' private storage.
 //   Key | Expires (yyyy-mm-dd, blank for never)
 

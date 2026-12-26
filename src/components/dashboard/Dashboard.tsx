@@ -13,6 +13,7 @@ import { IconPlus } from '@tabler/icons-react';
 import { BTN, Card, type OnEdit } from '../ui';
 import { Allocation } from './Allocation';
 import { Checks } from './Checks';
+import { ComingUp } from './ComingUp';
 import { Holdings } from './Holdings';
 import { MonthlyInvested } from './MonthlyInvested';
 import { SavingVsIncome } from './SavingVsIncome';
@@ -131,6 +132,8 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
       <Summary model={model} flagged={checks.length} onFlagged={toChecks} />
       {/* What moved since the last daily record, for sheets that keep one */}
       <Movers model={model} linkOf={linkOf} onDrill={drill} />
+      {/* Maturities and dues in the next month; nothing when there are none */}
+      <ComingUp model={model} onDrill={drill} />
       {/* Cash first: the balances checked most often, straight after the summary */}
       <Holdings model={model} canEdit={canEdit} onEdit={onEdit} only="Cash"
         open={open} onToggle={toggle} flash={flash} sectionRef={sectionRef} />
