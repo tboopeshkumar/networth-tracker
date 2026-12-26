@@ -19,7 +19,7 @@ export function ComingUp({ model, onDrill }: { model: Model; onDrill: (id: ViewI
           <li key={i} className="border-b border-line last:border-0">
             {/* The amount flips on its own tap, so it stays outside the button */}
             <div className="flex items-center gap-3 px-4 sm:px-5">
-              <button type="button" className="min-w-0 flex-1 cursor-pointer py-3 text-left" onClick={() => onDrill(u.view)}>
+              <button type="button" className="min-w-0 flex-1 cursor-pointer py-3 disabled:cursor-default text-left" disabled={!u.view} onClick={() => u.view && onDrill(u.view)}>
                 <span className="block truncate font-medium">{u.name}</span>
                 <span className="block truncate text-xs text-ink-3">{join(`${u.what} ${fmtDay(u.date)}`, u.holder)}</span>
               </button>

@@ -9,7 +9,7 @@ A private dashboard and editor for a personal net-worth Google Sheet, built with
 - Edit holdings, balances, NPS and FX rates
 - Add mutual funds, fixed deposits, UAE gold and silver purchases, and monthly snapshots
 - Every write goes through a review screen listing the exact cells, before → after
-- Coming up: fixed deposits and gold bonds maturing, and dues to pay, in the next 30 days
+- Coming up: fixed deposits, gold bonds and dated Net Worth lines (PPF, a policy) maturing, and dues to pay, in the next 30 days
 - Live checks for stale valuations, matured FDs, drifting totals and out-of-step ledgers
 - Phone-friendly: tables become cards, and holdings are collapsible sections
 

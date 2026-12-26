@@ -137,6 +137,14 @@ export function runChecks(model: Model, values: Grids, canEdit: boolean): Check[
       detail: matured.map((r) => `${r.institution} (${fmtDate(r.maturityDate)})`).join(', '),
     });
   }
+  const bonds = R.sgb.filter((r) => isNum(r.maturity) && r.maturity < todaySerial() && n0(r.market) > 0);
+  if (bonds.length) {
+    out.push({
+      id: 'sgb-matured',
+      title: `${bonds.length} gold bond${bonds.length > 1 ? 's' : ''} past maturity but still counted.`,
+      detail: `${bonds.map((r) => `${r.holding} (${fmtDate(r.maturity)})`).join(', ')}. The money should be in the bank by now: add it to that balance, and remove the bond in the sheet.`,
+    });
+  }
 
   const nw = R.networth;
   if (nw.some((r) => /nps/i.test(String(r.asset)) && r.category === 'MF') && nw.some((r) => /mutual/i.test(String(r.asset)) && r.category === 'Equity')) {
