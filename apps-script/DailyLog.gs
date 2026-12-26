@@ -15,6 +15,11 @@
  * such as "Invested: eToro (USD)" with the amount under Invested; the web app
  * turns the day-to-day changes into what went in each month. Running it twice in a day replaces that day's rows,
  * and rows older than 400 days are removed.
+ *
+ * On the last night of a month it also adds the month's row to Monthly Trend,
+ * if there isn't one yet: today's total invested, with the note "auto". The
+ * row is laid out as the app's Snapshot does it, formulas copied from the row
+ * above. A month that already has a record is left alone.
  */
 
 const DAILY_TAB = 'Daily Log';
@@ -37,7 +42,15 @@ function setupDailyLog() {
 }
 
 function logDaily() {
-  runFeed_('Daily log', logDaily_);
+  runFeed_('Daily log', (warn) => {
+    logDaily_();
+    try {
+      recordMonthEnd_(new Date());
+    } catch (e) {
+      // The night's log is in; only the snapshot is missing, and the app asks for it
+      warn('The month’s snapshot wasn’t added: ' + e.message);
+    }
+  });
 }
 
 function logDaily_() {
@@ -67,6 +80,91 @@ function logDaily_() {
   const old = dates.filter((d) => d && d < cutoff).length;
   if (old > 0) sh.deleteRows(2, old);
 }
+
+/* ---------- the month's snapshot ---------- */
+
+/**
+ * Adds this month's Monthly Trend row, late on the month's last day (UAE
+ * time), unless the month already has one. Earlier in the day it does nothing,
+ * so running the log by hand doesn't get in before you've updated balances.
+ */
+function recordMonthEnd_(now) {
+  const dayOf = (d) => Utilities.formatDate(d, DAILY_ZONE, 'yyyy-MM-dd');
+  const day = dayOf(now);
+  if (dayOf(new Date(now.getTime() + 86400000)).slice(8) !== '01') return;
+  if (Number(Utilities.formatDate(now, DAILY_ZONE, 'H')) < 22) return;
+
+  const sh = SpreadsheetApp.getActive().getSheetByName('Monthly Trend');
+  if (!sh) return;
+  const g = sh.getDataRange().getValues();
+  const norm = (v) => String(v).replace(/\s+/g, ' ').trim().toLowerCase();
+  const head = g.findIndex((r) => r.some((v) => norm(v) === 'month') && r.some((v) => /^net worth\b/.test(norm(v))));
+  if (head < 0) throw new Error('the Monthly Trend table (Month, Net Worth) was not found.');
+  const col = (re) => g[head].findIndex((v) => re.test(norm(v)));
+  const month = col(/^month$/);
+  const inr = col(/^net worth ?\(inr\)$/);
+  const plain = col(/^net worth( ?\(aed\))?$/);
+  const note = col(/^note$/);
+
+  // Records: a date, and a figure beside it
+  const filled = (r, c) => c >= 0 && r[c] !== '' && r[c] !== undefined;
+  let last = -1;
+  for (let i = head + 1; i < g.length; i++) {
+    const m = trendMonth_(g[i][month]);
+    if (!m || !(filled(g[i], plain) || filled(g[i], inr))) continue;
+    if (m >= day.slice(0, 7)) return;
+    last = i;
+  }
+  if (last < 0) throw new Error('Monthly Trend has no earlier record to copy the layout from.');
+
+  // Write the column that's typed, never one worked out by a formula. Beside a
+  // Net Worth (INR), the plain Net Worth is in AED.
+  const width = Math.max(sh.getLastColumn(), g[head].length);
+  const formulas = sh.getRange(last + 1, 1, 1, width).getFormulas()[0];
+  const typed = (c) => c >= 0 && !formulas[c];
+  const plainIsAed = inr >= 0 || (plain >= 0 && /\(aed\)/.test(norm(g[head][plain])));
+  const target = typed(plain) ? plain : typed(inr) ? inr : -1;
+  if (target < 0 || (plainIsAed && target === plain && inr >= 0 && typed(inr))) throw new Error('couldn’t tell which Net Worth column is typed in Monthly Trend.');
+  let worth = totalInvested_();
+  if (target === plain && plainIsAed) {
+    const rate = dailyAedInr_();
+    if (!rate) throw new Error('no AED → INR rate on Bank Balances right now.');
+    worth /= rate;
+  }
+
+  // Everything is known: add the row, as a copy of the one above with this month's figures
+  const at = last + 2;
+  sh.insertRowAfter(last + 1);
+  sh.getRange(last + 1, 1, 1, width).copyTo(sh.getRange(at, 1, 1, width));
+  const [y, m, d] = day.split('-').map(Number);
+  const values = { [month]: Date.UTC(y, m - 1, d) / 86400000 + 25569, [target]: Math.round(worth) };
+  if (note >= 0) values[note] = 'auto';
+  for (let c = 0; c < width; c++) {
+    if (c in values) sh.getRange(at, c + 1).setValue(values[c]);
+    else if (!formulas[c]) sh.getRange(at, c + 1).clearContent();
+  }
+}
+
+/** A Month cell as yyyy-mm; '' when it isn't a date. */
+function trendMonth_(v) {
+  if (typeof v === 'number' && v > 30000) return new Date((Math.floor(v) - 25569) * 86400000).toISOString().slice(0, 7);
+  if (Object.prototype.toString.call(v) !== '[object Date]') return '';
+  // Midnight in the spreadsheet's own zone: ten hours on, it's the same day in the UAE too, whichever zone that is
+  return Utilities.formatDate(new Date(v.getTime() + 36000000), DAILY_ZONE, 'yyyy-MM-dd').slice(0, 7);
+}
+
+/** Total invested, in rupees: the Net Worth tab's grand total, which the app shows as Invested capital. */
+function totalInvested_() {
+  const g = SpreadsheetApp.getActive().getSheetByName('Net Worth').getDataRange().getValues();
+  const norm = (v) => String(v).trim().toLowerCase();
+  const head = g.findIndex((r) => r.some((v) => norm(v) === 'asset') && r.some((v) => norm(v) === 'invested (inr)'));
+  const col = head < 0 ? -1 : g[head].findIndex((v) => norm(v) === 'invested (inr)');
+  const total = g.slice(head + 1).find((r) => r.some((v) => /grand total/i.test(String(v))));
+  if (col < 0 || !total || typeof total[col] !== 'number' || !(total[col] > 0)) throw new Error('the Net Worth tab has no total invested right now.');
+  return total[col];
+}
+
+/* ---------- reading the sheet ---------- */
 
 /** [line, invested, current] for every line on the Net Worth tab, above its grand total. */
 function dailyLines_() {
@@ -133,5 +231,5 @@ function installDailyLogTrigger() {
     .filter((t) => t.getHandlerFunction() === 'logDaily')
     .forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('logDaily').timeBased().everyDays(1).atHour(23).inTimezone(DAILY_ZONE).create();
-  SpreadsheetApp.getActive().toast('Net Worth lines will be recorded every night around 11pm UAE time.', 'Net Worth', 6);
+  SpreadsheetApp.getActive().toast('Net Worth lines will be recorded every night around 11pm UAE time, and the month’s snapshot on its last night if you haven’t added one.', 'Net Worth', 6);
 }

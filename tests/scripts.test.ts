@@ -40,11 +40,14 @@ class Sheet {
       getValue: () => self.cell(a, b),
       setValues: (v: Grid) => { v.forEach((row, i) => row.forEach((x, j) => self.set(a + i, b + j, x))); return range; },
       setValue: (v: Cell) => { self.set(a, b, v); return range; },
+      // One row onto the next: formulas move down with it, as they do in Sheets
+      copyTo: (to: { setValues: (v: Grid) => unknown }) => to.setValues(each((r, c) => { const v = self.cell(r, c); return typeof v === 'string' && v.startsWith('=') ? v.replace(/([A-Z])(\d+)/g, (_, l, n) => l + (Number(n) + 1)) : v; })),
       clearContent: () => { each((r, c) => self.set(r, c, '')); return range; },
     };
     return range;
   }
   clearContents() { this.rows = []; }
+  insertRowAfter(n: number) { this.rows.splice(n, 0, []); }
   setFrozenRows() {}
   deleteRows(at: number, n: number) { this.rows.splice(at - 1, n); }
 }
@@ -361,6 +364,55 @@ test('Daily log: each broker feed\'s total invested is logged beside the Net Wor
   scripts(sheets, () => ({})).logDaily();
   const rows = sheets['Daily Log'].rows.slice(1).map((r) => [r[1], r[2]]);
   assert.deepEqual(rows, [['Mutual Funds', 100], ['Invested: eToro (USD)', 2550]], 'no IBKR tab, no IBKR line');
+});
+
+const serial = (iso: string) => Date.parse(iso) / 864e5 + 25569;
+const worthTab = () => new Sheet([['Asset', 'Holder', 'Invested (INR)', 'Current Value (INR)'], ['Cash', 'X', 5000, 5200], ['GRAND TOTAL', '', 5000, 5200]]);
+const lastNight = new Date('2026-12-31T19:20:00Z'); // 11:20pm in the UAE
+
+test('Month-end snapshot: added on the last night in the sheet\'s own layout, once, and never over a formula', () => {
+  // Kept in dirhams: Net Worth typed, the rupees worked out; a helper column to the right
+  const sheets: Record<string, Sheet> = {
+    'Net Worth': worthTab(),
+    'Bank Balances': new Sheet([['AED → INR', 25]]),
+    'Monthly Trend': new Sheet([['Trend'], ['Month', 'Net Worth', 'Savings MoM', 'Note', 'AED/INR', 'Net Worth\n(INR)', '', 'Month'],
+      [serial('2026-10-27'), 150, '', '', '=24', '=B3*E3', '', '=A3'],
+      [new Date('2026-11-26T20:00:00Z'), 180, '=B4-B3', 'a note', '=25', '=B4*E4', '', '=A4'],
+      ['', '', '', 'kept below']]),
+  };
+  const s = scripts(sheets, () => ({}));
+  const rows = () => sheets['Monthly Trend'].rows;
+  const before = JSON.stringify(rows());
+  s.recordMonthEnd_(new Date('2026-12-30T19:20:00Z'));
+  s.recordMonthEnd_(new Date('2026-12-31T08:00:00Z'));
+  assert.equal(JSON.stringify(rows()), before, 'not the last day, or not yet night');
+
+  s.recordMonthEnd_(lastNight);
+  assert.deepEqual(rows()[4], [serial('2026-12-31'), 200, '=B5-B4', 'auto', '=25', '=B5*E5', '', '=A5']);
+  assert.equal(rows()[5][3], 'kept below');
+  const after = JSON.stringify(rows());
+  s.recordMonthEnd_(lastNight);
+  assert.equal(JSON.stringify(rows()), after, 'a month with a record is left alone');
+});
+
+test('Month-end snapshot: one that fails leaves the night\'s log in place, with a warning', () => {
+  const sheets: Record<string, Sheet> = { 'Net Worth': worthTab() };
+  const s = scripts(sheets, () => ({}));
+  s.recordMonthEnd_ = () => { throw new Error('no rate'); };
+  s.logDaily();
+  assert.equal(sheets['Daily Log'].rows[1][1], 'Cash');
+  assert.deepEqual(status(sheets, 'Daily log')?.slice(1, 3), ['Warning', 'The month’s snapshot wasn’t added: no rate']);
+});
+
+test('Month-end snapshot: rupees when that is what the sheet types; nothing added when a figure is missing', () => {
+  const trend = () => new Sheet([['Month', 'Net Worth', 'Savings (MoM)', 'Note'], [serial('2026-10-27'), 4000, '', ''], [serial('2026-11-27'), 4500, '=B3-B2', '']]);
+  const sheets: Record<string, Sheet> = { 'Net Worth': worthTab(), 'Monthly Trend': trend() };
+  scripts(sheets, () => ({})).recordMonthEnd_(lastNight);
+  assert.deepEqual(sheets['Monthly Trend'].rows[3], [serial('2026-12-31'), 5000, '=B4-B3', 'auto']);
+
+  const broken: Record<string, Sheet> = { 'Net Worth': new Sheet([['Asset', 'Invested (INR)', 'Current Value (INR)'], ['GRAND TOTAL', '#N/A', 1]]), 'Monthly Trend': trend() };
+  assert.throws(() => scripts(broken, () => ({})).recordMonthEnd_(lastNight), /no total invested/);
+  assert.equal(broken['Monthly Trend'].rows.length, 3);
 });
 
 /* ---------- brokers ---------- */

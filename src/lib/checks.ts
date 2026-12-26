@@ -1,7 +1,8 @@
 // "Worth a look": things in the sheet that are probably wrong or stale.
 
 import { fmtDate, inr, isNum, n0, todaySerial } from './format';
-import { totalDrift, type Grids, type Model } from './model';
+import { totalDrift, type Grids, type Model, type TrendRow } from './model';
+import { snapshotDue } from './snapshot';
 
 export interface Check { id: string; title: string; detail: string }
 
@@ -42,6 +43,17 @@ export function runChecks(model: Model, values: Grids, canEdit: boolean): Check[
     const renew = `${KEY_SOURCE[k.key] ?? 'Create a new one'}, then in the sheet use Net Worth → Set ${k.key}.`;
     if (left < 0) out.push({ id: `key-${k.key}`, title: `The ${k.key} expired on ${fmtDate(k.expires)}.`, detail: `What uses it has stopped working. ${renew}` });
     else if (left <= KEY_WARN_DAYS) out.push({ id: `key-${k.key}`, title: `The ${k.key} ${/s$/.test(k.key) ? 'expire' : 'expires'} ${left === 0 ? 'today' : left === 1 ? 'tomorrow' : `in ${left} days, on ${fmtDate(k.expires)}`}.`, detail: renew });
+  }
+
+  const snap = canEdit ? snapshotDue(R.trend.filter((r) => isNum(r.networth) || isNum((r as TrendRow).networthAed)).map((r) => r.month), todaySerial()) : null;
+  if (snap) {
+    out.push({
+      id: 'snapshot',
+      title: snap.missed ? `${snap.month} has no snapshot.` : `${snap.month}’s snapshot isn’t recorded yet.`,
+      detail: snap.missed
+        ? `Tap Snapshot on Net worth over time and set the date to ${fmtDate(snap.end)}. It fills in today’s figure, so change it if you’ve updated balances since.`
+        : `Update your bank balances with this month’s salary, then tap Snapshot on Net worth over time.${model.daily ? ` If you don’t, the sheet’s nightly log adds one on ${fmtDate(snap.end)} with the balances as they are.` : ''}`,
+    });
   }
 
   // Holdings that have units but no price: a missing NAV, whatever the cause
