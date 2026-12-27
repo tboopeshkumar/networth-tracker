@@ -4,9 +4,9 @@ import { runChecks } from '../../lib/checks';
 import type { Loaded } from '../../lib/writer';
 import { ChangeChart } from '../charts/ChangeChart';
 import { TrendChart } from '../charts/TrendChart';
-import { isNum, n0, serialToIso, todaySerial } from '../../lib/format';
+import { isNum, n0, todaySerial } from '../../lib/format';
 import type { TrendRow } from '../../lib/model';
-import { putAwayByMonth } from '../../lib/savingRate';
+import { recordAed, savedByMonth } from '../../lib/savingRate';
 import { RangePicker, initialRange, rangesFor, rememberRange, type Range } from '../charts/range';
 import { UNITS, rememberCurrency, storedCurrency, type ChartCurrency } from '../charts/unit';
 import { IconPlus } from '@tabler/icons-react';
@@ -44,44 +44,42 @@ export function Dashboard({ loaded: { model, data }, canEdit, onEdit }: Props) {
     void card.offsetWidth;
     card.classList.add('flash');
   }, []);
-  const trend = model.rows.trend;
-  // Money put away in each month the daily log covers in full (not this one, still going): the projection's pace
-  const putAway = useMemo(() => {
-    const m = putAwayByMonth(model);
-    m.delete(serialToIso(todaySerial()).slice(0, 7));
-    return m;
-  }, [model]);
+  // A record whose Savings MoM (AED) was left blank has rupee savings of 0 worked out from it: use its change instead
+  const trend = useMemo(() => (model.rows.trend as TrendRow[]).map((r, i, all) => {
+    const [a, b] = [recordAed(r), i ? recordAed(all[i - 1]) : null];
+    return model.tables.trend?.cols.savingsAed !== undefined && !isNum(r.savingsAed) && a !== null && b !== null && isNum(r.networth) && a
+      ? { ...r, savings: (a - b) * (r.networth / a) } : r;
+  }), [model]);
+  // What was saved each month in AED, exchange rate left out, as Saving vs income has it: the projection's pace
+  const saved = useMemo(() => savedByMonth(model), [model]);
 
   // ₹ or AED for both monthly charts. In AED each record is taken at its own month's rate,
   // from the AED → INR column the app adds to Monthly Trend
   const rateNow = n0(model.cells.fxAedInr?.value);
   const hasRates = model.tables.trend?.cols.aedInr !== undefined || model.tables.trend?.cols.networthAed !== undefined;
-  // A record in dirhams: as the sheet keeps it (Net Worth (AED)), or its rupees at its own month's rate
-  const aedOf = (r: TrendRow): number | null =>
-    isNum(r.networthAed) ? r.networthAed : isNum(r.networth) && isNum(r.aedInr) && r.aedInr > 0 ? r.networth / r.aedInr : null;
-  const rated = useMemo(() => (trend as TrendRow[]).filter((r) => isNum(r.month) && aedOf(r) !== null), [trend]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rated = useMemo(() => (trend as TrendRow[]).filter((r) => isNum(r.month) && recordAed(r) !== null), [trend]);
   const [chosenCurrency, setChosenCurrency] = useState<ChartCurrency>(storedCurrency);
   const pickCurrency = useCallback((c: ChartCurrency) => { setChosenCurrency(c); rememberCurrency(c); }, []);
   const canAed = hasRates && rateNow > 0 && rated.length > 1;
   const currency: ChartCurrency = canAed ? chosenCurrency : '₹';
   const charts = useMemo(() => {
-    const aed = (r: TrendRow) => aedOf(r) as number;
+    const aed = (r: TrendRow) => recordAed(r) as number;
     if (currency === 'AED') {
       // the month's change as the sheet gives it (Savings MoM (AED)), or worked out
       const series = rated.map((r, i) => ({ ...r, networth: aed(r), savings: isNum(r.savingsAed) ? r.savingsAed : i ? aed(r) - aed(rated[i - 1]) : '' }));
       return {
         series, pace: undefined, unit: UNITS.AED,
         now: { month: todaySerial(), value: model.totals.invested / rateNow },
-        putAway: new Map([...putAway].map(([m, v]) => [m, v / rateNow])),
+        putAway: saved,
       };
     }
     return {
-      series: trend, unit: UNITS['₹'], putAway,
+      series: trend, unit: UNITS['₹'], putAway: new Map([...saved].map(([m, v]) => [m, v * rateNow])),
       // the pace from records taken at one rate, today's, so a rate swing isn't taken for saving
       pace: canAed ? rated.map((r) => ({ ...r, networth: aed(r) * rateNow })) : undefined,
       now: { month: todaySerial(), value: model.totals.invested },
     };
-  }, [currency, rated, trend, putAway, rateNow, canAed, model.totals.invested]);
+  }, [currency, rated, trend, saved, rateNow, canAed, model.totals.invested]);
   const currencySwitch = canAed
     ? <RangePicker<ChartCurrency> ranges={['₹', 'AED']} value={currency} onChange={pickCurrency} label="Currency" />
     : canEdit && !hasRates && <button type="button" className={BTN} onClick={() => onEdit({ kind: 'trendRates' })}>Show in AED</button>;

@@ -10,6 +10,9 @@ import { INCOME_TAB, readIncome } from '../src/lib/income';
 import { buildModel } from '../src/lib/model';
 import { savingByMonth } from '../src/lib/savingRate';
 import type { Fixture } from '../src/lib/demoSheets';
+import { editorFor } from '../src/lib/editors';
+import { savedByMonth, savedSinceRecord } from '../src/lib/savingRate';
+import { rupeeTrend } from './rupeeTrend';
 
 const FIX = new URL('../demo/fixture.json', import.meta.url);
 const withFixture = test.skipIf(!existsSync(FIX));
@@ -32,8 +35,11 @@ test('income is read by month: extra lines add to their month, a blank year carr
 });
 
 withFixture('each finished month: what was saved, in AED, from the log where it covers the month, else the records', () => {
-  const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
+  const f = rupeeTrend(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture);
   const set = (tab: string, rows: Cell[][]) => { f.values[tab] = rows; f.formulas[tab] = rows; };
+  // records up to October only: nothing recorded yet for the month in progress
+  const early = (r: Cell[]) => !(Number(r[0]) >= isoToSerial('2026-11-01')!);
+  set('Monthly Trend', f.values['Monthly Trend'].filter(early));
   const m0 = buildModel(f.values, f.formulas);
   const rate = n0(m0.cells.fxAedInr?.value);
   set(INCOME_TAB, [['Year', 'Month / Note', 'Amount (AED)'], ['2026', 'Sep', 10000], ['', 'Oct', 10000], ['', 'Nov', 10000]]);
@@ -81,10 +87,65 @@ test('the Year | Month | Type | Description | Amount layout, with TOTAL in any c
   }
 });
 
-withFixture('a new snapshot starts from invested capital, as the monthly records are', async () => {
-  const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
+withFixture('a new snapshot starts from invested capital, as the monthly records are', () => {
+  const f = rupeeTrend(JSON.parse(readFileSync(FIX, 'utf8')) as Fixture);
   const model = buildModel(f.values, f.formulas);
-  const { editorFor } = await import('../src/lib/editors');
   const def = editorFor(model, f as never, { kind: 'add', id: 'trend' });
   assert.equal(def.fields.find((x) => x.name === 'networth')?.value, Math.round(model.totals.invested));
+});
+
+/** The demo's sheet with a made-up Monthly Trend kept in dirhams, its Savings MoM typed, and a made-up log */
+function aedSheet(savings: Cell, logDay = '2026-11-27') {
+  const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
+  const m0 = buildModel(f.values, f.formulas);
+  const rate = n0(m0.cells.fxAedInr?.value);
+  const then = rate * 1.25;
+  const [india, uae] = ['India', 'UAE'].map((l) => String(m0.rows.networth.find((r) => r.location === l)!.asset));
+  const head = ['Month', 'Net Worth', 'Savings MoM', 'Note', 'AED/INR', 'Net Worth (INR)', 'Savings MoM (INR)'];
+  const rec = (n: number, iso: string, worth: number, saved: Cell) => ({
+    v: [isoToSerial(iso)!, worth, saved, '', then, worth * then, n0(saved) * then],
+    f: [isoToSerial(iso)!, worth, saved, '', '=25', `=B${n}*E${n}`, `=IFERROR(C${n}*E${n},"")`],
+  });
+  const rows = [rec(2, '2026-10-27', 1000, ''), rec(3, '2026-11-27', 1500, savings)];
+  f.values['Monthly Trend'] = [head, ...rows.map((r) => r.v)] as Cell[][];
+  f.formulas['Monthly Trend'] = [head, ...rows.map((r) => r.f)] as Cell[][];
+  const log: Cell[][] = [['Date', 'Line', 'Invested (INR)', 'Current (INR)'],
+    [logDay, india, 400 * then, 1], [logDay, uae, 1100 * then, 1], [logDay, 'Rate: AED → INR', '', then]];
+  f.values[DAILY_TAB] = log; f.formulas[DAILY_TAB] = log;
+  f.values[INCOME_TAB] = f.formulas[INCOME_TAB] = [['Year', 'Month / Note', 'Amount (AED)'], ['2026', 'Nov', 1000]];
+  return f;
+}
+
+withFixture('a snapshot fills in a typed Savings MoM (AED), without the exchange rate\'s part', () => {
+  const f = aedSheet(480);
+  const model = buildModel(f.values, f.formulas);
+  // India's 400 is worth 500 at today's rate, 1.25 times stronger: 100 of the 700 is the rate, not saving
+  const s = savedSinceRecord(model, 2200)!;
+  assert.deepEqual([Math.round(s.saved), Math.round(s.fx!), s.since], [600, 100, isoToSerial('2026-11-27')]);
+
+  const def = editorFor(model, f as never, { kind: 'add', id: 'trend' });
+  assert.deepEqual(def.fields.map((x) => x.name), ['month', 'networthAed', 'note'], 'nothing more to type');
+  const { plan, warn } = def.build({ month: '2026-12-27', networthAed: '2200', note: '' });
+  assert.deepEqual(warn, []);
+  assert.deepEqual((plan.ops[0] as { cells: Record<string, unknown> }).cells.savingsAed, { number: 600 });
+  assert.ok(plan.changes.some((c) => c.where.startsWith('Savings MoM') && c.after.startsWith('600 since')));
+
+  // Nothing in the log near that record: the whole change, and it says so
+  const g = aedSheet(480, '2026-12-05');
+  const far = editorFor(buildModel(g.values, g.formulas), g as never, { kind: 'add', id: 'trend' }).build({ month: '2026-12-27', networthAed: '2200', note: '' });
+  assert.deepEqual((far.plan.ops[0] as { cells: Record<string, unknown> }).cells.savingsAed, { number: 700 });
+  assert.equal(far.warn.length, 1);
+});
+
+withFixture('Saving vs income takes the sheet\'s Savings MoM over the log, and this month once it is recorded', () => {
+  const today = isoToSerial('2026-11-28')!;
+  const given = aedSheet(480);
+  const model = buildModel(given.values, given.formulas);
+  assert.deepEqual(savingByMonth(model, today)![0], { month: '2026-11', incomeAed: 1000, savedAed: 480, from: 'records' });
+  assert.equal(savedByMonth(model, today).get('2026-11'), 480);
+  // left blank: the change between the two records, and not counted as a figure free of the exchange rate
+  const blank = aedSheet('');
+  const m2 = buildModel(blank.values, blank.formulas);
+  assert.equal(savingByMonth(m2, today)![0].savedAed, 500);
+  assert.equal(savedByMonth(m2, today).has('2026-11'), false);
 });

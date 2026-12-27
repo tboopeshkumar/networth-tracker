@@ -6,6 +6,7 @@
 // This file is public: every expectation is derived from the fixture at run
 // time. Never hardcode figures, fund names or people's names from the sheet.
 
+import { rupeeTrend } from './rupeeTrend';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'vitest';
@@ -1003,6 +1004,7 @@ withFixture('silver priced from the daily spot rate: the price line and its Edit
   for (const g of [f.values[tab], f.formulas[tab]]) { while (g.length <= row) g.push([]); g[row][label] = 'Last sell price ref (per oz)'; g[row][S0.currentAed.col] = 89.24; }
   f.formulas[tab][row][S0.currentAed.col] = '=ROUND(VLOOKUP("Silver UAE (AED/oz)",\'Rates Feed\'!A:B,2,FALSE)*54.7%,2)';
   const day = 46358;
+  for (const g of [f.values, f.formulas]) g['Rates Feed'] = g['Rates Feed'].filter((r) => r?.[0] !== 'Silver UAE (AED/oz)');
   for (const g of [f.values['Rates Feed'], f.formulas['Rates Feed']]) g.push(['Silver UAE (AED/oz)', 163.13, 'gold-api.com (spot)', day, day]);
 
   const { model } = await loadAll(new DemoSheets(f));
@@ -1101,7 +1103,7 @@ withFixture('metal purchase turns the typed summary into a growing SUM', async (
 });
 
 withFixture('monthly snapshot keeps helper formulas in step', async () => {
-  const demo = new DemoSheets(fixture());
+  const demo = new DemoSheets(rupeeTrend(fixture()));
   const { model, data: d0 } = await loadAll(demo);
   const prev = model.rows.trend.at(-1)!;
   const value = n0(prev.networth) + 12345;
@@ -1251,7 +1253,7 @@ test('projection: months the daily log covers use the money put away, not the ch
 
 withFixture('the AED → INR column: added beside Monthly Trend, a formula on each row, copied to a new snapshot', async () => {
   const { planTrendRates, aedInrOn } = await import('../src/lib/writer');
-  const demo = new DemoSheets(fixture());
+  const demo = new DemoSheets(rupeeTrend(fixture()));
   const { model, data } = await loadAll(demo);
   const t = model.tables.trend;
   assert.equal(t.cols.aedInr, undefined);
@@ -1285,7 +1287,8 @@ withFixture('the AED → INR column: added beside Monthly Trend, a formula on ea
 });
 
 /** The demo's Monthly Trend rebuilt the way a sheet kept in dirhams lays it out: AED typed, rupees worked out */
-function aedTrend(f: Fixture, headers = ['Net Worth\n(AED)', 'Savings MoM\n(AED, excl. FX)', 'AED →\nINR']): Fixture {
+function aedTrend(sheet: Fixture, headers = ['Net Worth\n(AED)', 'Savings MoM\n(AED, excl. FX)', 'AED →\nINR']): Fixture {
+  const f = rupeeTrend(sheet);
   const old = f.values['Monthly Trend'];
   const head = old.findIndex((r) => r?.includes('Savings (MoM)'));
   const rows = old.slice(head + 1).filter((r) => typeof r?.[0] === 'number' && typeof r?.[1] === 'number');

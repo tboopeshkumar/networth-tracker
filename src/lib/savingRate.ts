@@ -1,13 +1,14 @@
 // How much of each month's income was saved, in AED as the income is. What's
-// saved is the month's rise in invested capital: cash, deposits and what was
-// paid for investments, so market moves are left out. Two sources:
-//   the daily log   for months it covers in full: invested capital at the end of
-//                   the month before and at the end of the month, holdings in the
-//                   UAE at one AED → INR rate both times, so a rate move isn't
-//                   counted. In AED at today's rate.
-//   the records     before that: the Monthly Trend's month-on-month change in
-//                   AED (its Savings MoM (AED) column, or each record in AED).
-// The month in progress isn't shown: its salary usually comes in at the end.
+// saved is the rise in invested capital: cash, deposits and what was paid for
+// investments, so market moves are left out, and AED → INR moves too. From:
+//   the records     Monthly Trend's Savings MoM in AED, where the sheet has one:
+//                   one figure for the month, the same on every card;
+//   the daily log   else, for months it covers in full: invested capital at the
+//                   end of the month before and at the end of the month, UAE
+//                   holdings at one AED → INR rate both times;
+//   the records     else: the change between two of them, taken in AED.
+// The month in progress shows once its snapshot is recorded: until then its
+// spending has gone out and its salary may not have come in.
 import { isNum, isoToSerial, n0, serialToIso, todaySerial } from './format';
 import type { DaySnapshot } from './dailyLog';
 import type { Model, TrendRow } from './model';
@@ -63,41 +64,78 @@ export function putAwayByMonth(model: Model, today = todaySerial()): Map<string,
   return putAway;
 }
 
-/** Each record's month-on-month change in AED, keyed yyyy-mm. */
-function recordsInAed(model: Model, rateNow: number): Map<string, number> {
-  const out = new Map<string, number>();
+/** A record in AED: as the sheet keeps it, or its rupees at its own month's rate (at `rateNow` without one). */
+export function recordAed(t: TrendRow, rateNow = 0): number | null {
+  if (isNum(t.networthAed)) return t.networthAed;
+  if (!isNum(t.networth)) return null;
+  const rate = isNum(t.aedInr) && t.aedInr > 0 ? t.aedInr : rateNow;
+  return rate > 0 ? t.networth / rate : null;
+}
+
+/** How far from a record's date the log may be and still stand for that day */
+const LOG_NEAR = 3;
+
+/**
+ * What was saved, in AED, between the latest record and a new one of
+ * `worthAed` today, with the exchange rate's part taken out: what's held in
+ * India is worth more or fewer dirhams when the rate moves, saved or not. That
+ * part is what the daily log had in India around the record's date, at the two
+ * rates. `fx` is null when the log doesn't reach back to it, and the change is
+ * then the whole of it. Null without an earlier record.
+ */
+export function savedSinceRecord(model: Model, worthAed: number): { saved: number; fx: number | null; since: number } | null {
+  const rateNow = n0(model.cells.fxAedInr?.value);
+  const prev = (model.rows.trend as TrendRow[]).filter((t) => isNum(t.month) && recordAed(t) !== null).at(-1);
+  if (!prev) return null;
+  const since = prev.month as number;
+  const change = worthAed - (recordAed(prev) as number);
+  const gap = (s: DaySnapshot) => Math.abs(s.day - since);
+  const then = model.daily.filter((s) => gap(s) <= LOG_NEAR && n0(s.rates['AED → INR']) > 0).sort((a, b) => gap(a) - gap(b))[0];
+  if (!then || !(rateNow > 0)) return { saved: change, fx: null, since };
+  const uae = new Set(model.rows.networth.filter((r) => r.location === 'UAE').map((r) => String(r.asset)));
+  const india = Object.entries(then.lines).reduce((t, [asset, l]) => t + (uae.has(asset) ? 0 : n0(l.invested)), 0);
+  const fx = india / rateNow - india / then.rates['AED → INR'];
+  return { saved: change - fx, fx, since };
+}
+
+/** Each record's change in AED, keyed yyyy-mm: `given` by the sheet's Savings MoM, or else the difference between records. */
+function recordsInAed(model: Model, rateNow: number): Map<string, { change: number; given: boolean }> {
+  const out = new Map<string, { change: number; given: boolean }>();
   const trend = model.rows.trend.filter((t) => isNum(t.month)) as TrendRow[];
-  const aedOf = (t: TrendRow) => (isNum(t.networthAed) ? t.networthAed
-    : isNum(t.networth) && isNum(t.aedInr) && t.aedInr > 0 ? t.networth / t.aedInr
-      : isNum(t.networth) && rateNow > 0 ? t.networth / rateNow : null);
   trend.forEach((t, i) => {
-    const prev = trend[i - 1];
-    const a = aedOf(t);
-    const b = prev ? aedOf(prev) : null;
+    const a = recordAed(t, rateNow);
+    const b = i ? recordAed(trend[i - 1], rateNow) : null;
     const change = isNum(t.savingsAed) ? t.savingsAed : isNum(a) && isNum(b) ? a - b : null;
-    if (change !== null) out.set(monthOf(t.month as number), change);
+    if (change !== null) out.set(monthOf(t.month as number), { change, given: isNum(t.savingsAed) });
   });
   return out;
 }
 
-/** Finished months, newest first; null when the sheet has no income. */
+/** What was saved in each month there's an exchange-rate-free figure for, in AED: the projection's pace. */
+export function savedByMonth(model: Model, today = todaySerial()): Map<string, number> {
+  const rate = n0(model.cells.fxAedInr?.value);
+  const out = new Map<string, number>();
+  if (rate > 0) for (const [m, v] of putAwayByMonth(model, today)) if (m !== monthOf(today)) out.set(m, v / rate);
+  for (const [m, r] of recordsInAed(model, rate)) if (r.given) out.set(m, r.change);
+  return out;
+}
+
+/** Finished months, and this one once it's recorded, newest first; null when the sheet has no income. */
 export function savingByMonth(model: Model, today = todaySerial()): SavingMonth[] | null {
   if (!model.income.size) return null;
-  const rate = n0(model.cells.fxAedInr?.value);
   const thisMonth = monthOf(today);
-  const records = recordsInAed(model, rate);
-  const log = putAwayByMonth(model, today);
-  const keys = [...new Set([...records.keys(), ...log.keys(), ...model.income.keys()])]
-    .filter((m) => m < thisMonth).sort().reverse();
+  const records = recordsInAed(model, n0(model.cells.fxAedInr?.value));
+  const clean = savedByMonth(model, today);
+  const keys = [...new Set([...records.keys(), ...clean.keys(), ...model.income.keys()])]
+    .filter((m) => m < thisMonth || (m === thisMonth && records.has(m))).sort().reverse();
   return keys.map((month) => {
-    const put = log.get(month);
-    const fromLog = isNum(put) && rate > 0;
     const rec = records.get(month);
+    const saved = clean.get(month) ?? rec?.change ?? null;
     return {
       month,
       incomeAed: model.income.get(month) ?? null,
-      savedAed: fromLog ? put / rate : rec ?? null,
-      from: fromLog ? 'log' : isNum(rec) ? 'records' : null,
+      savedAed: saved,
+      from: saved === null ? null : clean.has(month) && !rec?.given ? 'log' : 'records',
     };
   });
 }

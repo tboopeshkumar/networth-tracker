@@ -19,7 +19,7 @@
  * On the last night of a month it also adds the month's row to Monthly Trend,
  * if there isn't one yet: today's total invested, with the note "auto". The
  * row is laid out as the app's Snapshot does it, formulas copied from the row
- * above. A month that already has a record is left alone.
+ * above, and a typed Savings MoM (AED) worked out without the exchange rate's part. A month that already has a record is left alone.
  */
 
 const DAILY_TAB = 'Daily Log';
@@ -105,12 +105,13 @@ function recordMonthEnd_(now) {
   const inr = col(/^net worth ?\(inr\)$/);
   const plain = col(/^net worth( ?\(aed\))?$/);
   const note = col(/^note$/);
+  const savings = col(/^savings mom( ?\(aed[^)]*\))?$/);
 
   // Records: a date, and a figure beside it
   const filled = (r, c) => c >= 0 && r[c] !== '' && r[c] !== undefined;
   let last = -1;
   for (let i = head + 1; i < g.length; i++) {
-    const m = trendMonth_(g[i][month]);
+    const m = trendDay_(g[i][month]).slice(0, 7);
     if (!m || !(filled(g[i], plain) || filled(g[i], inr))) continue;
     if (m >= day.slice(0, 7)) return;
     last = i;
@@ -126,10 +127,14 @@ function recordMonthEnd_(now) {
   const target = typed(plain) ? plain : typed(inr) ? inr : -1;
   if (target < 0 || (plainIsAed && target === plain && inr >= 0 && typed(inr))) throw new Error('couldn’t tell which Net Worth column is typed in Monthly Trend.');
   let worth = totalInvested_();
+  let saved = null;
   if (target === plain && plainIsAed) {
     const rate = dailyAedInr_();
     if (!rate) throw new Error('no AED → INR rate on Bank Balances right now.');
     worth /= rate;
+    if (savings >= 0 && typed(savings) && typeof g[last][plain] === 'number') {
+      saved = worth - g[last][plain] - rateEffect_(trendDay_(g[last][month]), rate);
+    }
   }
 
   // Everything is known: add the row, as a copy of the one above with this month's figures
@@ -138,6 +143,7 @@ function recordMonthEnd_(now) {
   sh.getRange(last + 1, 1, 1, width).copyTo(sh.getRange(at, 1, 1, width));
   const [y, m, d] = day.split('-').map(Number);
   const values = { [month]: Date.UTC(y, m - 1, d) / 86400000 + 25569, [target]: Math.round(worth) };
+  if (saved !== null) values[savings] = Math.round(saved);
   if (note >= 0) values[note] = 'auto';
   for (let c = 0; c < width; c++) {
     if (c in values) sh.getRange(at, c + 1).setValue(values[c]);
@@ -145,12 +151,38 @@ function recordMonthEnd_(now) {
   }
 }
 
-/** A Month cell as yyyy-mm; '' when it isn't a date. */
-function trendMonth_(v) {
-  if (typeof v === 'number' && v > 30000) return new Date((Math.floor(v) - 25569) * 86400000).toISOString().slice(0, 7);
+/**
+ * How far the AED → INR rate alone has moved the total in dirhams since `day`:
+ * what the log had in India around then, at that day's rate and at today's. 0
+ * when the log has nothing within 3 days of it.
+ */
+function rateEffect_(day, rateNow) {
+  const ss = SpreadsheetApp.getActive();
+  const sh = ss.getSheetByName(DAILY_TAB);
+  if (!sh || !day) return 0;
+  const log = sh.getDataRange().getValues().slice(1).map((r) => [trendDay_(r[0]) || String(r[0]).trim(), String(r[1]).trim(), r[2], r[3]]);
+  const gap = (d) => Math.abs(Date.parse(d) - Date.parse(day)) / 86400000;
+  const near = log.filter((r) => r[1] === DAILY_RATE && r[3] > 0 && gap(r[0]) <= 3).sort((a, b) => gap(a[0]) - gap(b[0]))[0];
+  if (!near) return 0;
+
+  const g = ss.getSheetByName('Net Worth').getDataRange().getValues();
+  const norm = (v) => String(v).trim().toLowerCase();
+  const head = g.findIndex((r) => r.some((v) => norm(v) === 'asset') && r.some((v) => norm(v) === 'location'));
+  if (head < 0) return 0;
+  const asset = g[head].findIndex((v) => norm(v) === 'asset');
+  const location = g[head].findIndex((v) => norm(v) === 'location');
+  const uae = new Set(g.slice(head + 1).filter((r) => norm(r[location]) === 'uae').map((r) => String(r[asset]).trim()));
+  const india = log.filter((r) => r[0] === near[0] && typeof r[2] === 'number' && !/^(rate|invested):/i.test(r[1]) && !uae.has(r[1]))
+    .reduce((t, r) => t + r[2], 0);
+  return india / rateNow - india / near[3];
+}
+
+/** A Month cell as yyyy-mm-dd; '' when it isn't a date. */
+function trendDay_(v) {
+  if (typeof v === 'number' && v > 30000) return new Date((Math.floor(v) - 25569) * 86400000).toISOString().slice(0, 10);
   if (Object.prototype.toString.call(v) !== '[object Date]') return '';
   // Midnight in the spreadsheet's own zone: ten hours on, it's the same day in the UAE too, whichever zone that is
-  return Utilities.formatDate(new Date(v.getTime() + 36000000), DAILY_ZONE, 'yyyy-MM-dd').slice(0, 7);
+  return Utilities.formatDate(new Date(v.getTime() + 36000000), DAILY_ZONE, 'yyyy-MM-dd');
 }
 
 /** Total invested, in rupees: the Net Worth tab's grand total, which the app shows as Invested capital. */

@@ -19,7 +19,8 @@ const both = (m: SavingMonth) => isNum(m.savedAed) && isNum(m.incomeAed) && m.in
 
 /**
  * Saving against income, in AED, month by month: the month's rise in invested
- * capital, which leaves out market and AED-rate moves. Finished months only.
+ * capital, which leaves out market and AED-rate moves. This month
+ * joins them once its snapshot is recorded.
  * Shown when the sheet has an Income tab.
  */
 export function SavingVsIncome({ model }: { model: Model }) {
@@ -98,8 +99,8 @@ export function SavingVsIncome({ model }: { model: Model }) {
       )}
       <p className="mt-2 text-xs text-ink-3">
         Saved is the month’s rise in invested capital (cash, deposits and what was paid for investments), so market and AED → INR moves are left out.
-        {fromLog ? ' Months the daily log covers use it; earlier ones, your monthly records.' : ' From your monthly records.'}
-        {' '}This month shows once it ends, after the salary is in.
+        {fromLog ? ' From your monthly records, or the daily log where they don’t give it.' : ' From your monthly records.'}
+        {' '}This month shows once you’ve added its snapshot.
       </p>
     </FoldCard>
   );

@@ -6,6 +6,7 @@ import {
   AS_OF_LABEL, isFormula, isJewelId, isLedgerId, rowsOf, tableOf,
   type JewelId, type LedgerId, type Model, type Row, type SpecId, type SummaryId, type TableId,
 } from './model';
+import { savedSinceRecord } from './savingRate';
 import type { SheetData } from './sheets';
 import {
   V, planCellEdit, planInsert, planMetalPurchase, planRemove, planReorder, planRowEdit, planTrendRates,
@@ -716,13 +717,33 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
       const rate = n0(model.cells.fxAedInr?.value);
       const inAed = !!tbl && tbl.cols.networthAed !== undefined && rate > 0
         && isFormula(above[tbl.cols.networth]) && !isFormula(above[tbl.cols.networthAed]);
-      return simple('trend', 'Add monthly snapshot', [
+      // Savings MoM (AED) typed too, not worked out in the sheet: filled in here, or the row would show none
+      const fillSaved = inAed && tbl.cols.savingsAed !== undefined && !isFormula(above[tbl.cols.savingsAed]);
+      const def = simple('trend', 'Add monthly snapshot', [
         date('month', 'Month end', today, { required: true }),
         inAed
           ? money('networthAed', 'Net worth (AED)', Math.round(model.totals.invested / rate), { required: true, aed: true, hint: 'Prefilled with today’s invested capital in AED. The sheet works out the rupees at the month’s rate.' })
           : money('networth', 'Net worth (₹)', Math.round(model.totals.invested), { required: true, hint: 'Prefilled with today’s invested capital, which the monthly records follow' }),
         text('note', 'Note', ''),
-      ]);
+      ], fillSaved ? 'Savings MoM is filled in for you: the change since your last record, without the AED → INR rate’s part.' : undefined);
+      if (!fillSaved) return def;
+      return {
+        ...def,
+        build(vals) {
+          const { cells, shown } = collect(def.fields, vals);
+          const worth = cells.networthAed && 'number' in cells.networthAed ? cells.networthAed.number : null;
+          const s = worth === null ? null : savedSinceRecord(model, worth);
+          if (s) {
+            const saved = Math.round(s.saved);
+            cells.savingsAed = V.number(saved);
+            shown.savingsAed = `${saved.toLocaleString('en-US')} since ${fmtDate(s.since)}${s.fx === null ? '' : `, leaving out ${Math.round(s.fx).toLocaleString('en-US')} from the exchange rate`}`;
+          }
+          return {
+            plan: planInsert(model, 'trend', cells, shown, def.title),
+            warn: s && s.fx === null ? ['The daily log has nothing near your last record’s date, so Savings MoM is the whole change, exchange rate included.'] : [],
+          };
+        },
+      };
     }
     case 'goldUae':
     case 'silverUae': {

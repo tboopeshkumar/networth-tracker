@@ -395,6 +395,24 @@ test('Month-end snapshot: added on the last night in the sheet\'s own layout, on
   assert.equal(JSON.stringify(rows()), after, 'a month with a record is left alone');
 });
 
+test('Month-end snapshot: a typed Savings MoM is worked out, without the exchange rate\'s part', () => {
+  const make = (logDay: string) => ({
+    'Net Worth': new Sheet([['Asset', 'Location', 'Invested (INR)', 'Current Value (INR)'], ['Cash', 'UAE', 40000, 1], ['Funds', 'India', 15000, 1], ['GRAND TOTAL', '', 55000, 2]]),
+    'Bank Balances': new Sheet([['AED → INR', 25]]),
+    'Daily Log': new Sheet([['Date', 'Line', 'Invested (INR)', 'Current (INR)'],
+      [logDay, 'Cash', 27500, 1], [logDay, 'Funds', 10000, 1], [logDay, 'Rate: AED → INR', '', 20], [logDay, 'Invested: eToro (USD)', 999, '']]),
+    'Monthly Trend': new Sheet([['Month', 'Net Worth', 'Savings MoM', 'Note', 'AED/INR', 'Net Worth (INR)', 'Savings MoM (INR)'],
+      [serial('2026-11-27'), 1875, 300, '', '=20', '=B2*E2', '=C2*E2']]),
+  } as Record<string, Sheet>);
+  // 1875 → 2200, and India's 10,000 went from 500 to 400 dirhams on the rate alone: 425 saved
+  const near = make('2026-11-26');
+  scripts(near, () => ({})).recordMonthEnd_(lastNight);
+  assert.deepEqual(near['Monthly Trend'].rows[2], [serial('2026-12-31'), 2200, 425, 'auto', '=20', '=B3*E3', '=C3*E3']);
+  const far = make('2026-12-10');
+  scripts(far, () => ({})).recordMonthEnd_(lastNight);
+  assert.equal(far['Monthly Trend'].rows[2][2], 325, 'no log near the record: the whole change');
+});
+
 test('Month-end snapshot: one that fails leaves the night\'s log in place, with a warning', () => {
   const sheets: Record<string, Sheet> = { 'Net Worth': worthTab() };
   const s = scripts(sheets, () => ({}));

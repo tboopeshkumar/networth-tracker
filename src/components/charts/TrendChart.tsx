@@ -35,7 +35,7 @@ interface Props {
   onRange: (r: Range) => void;
   /** today's date and figure, where the projection starts when it's past the last record */
   now?: { month: number; value: number };
-  /** money put away in the months the daily log covers in full, yyyy-mm: the pace for those months */
+  /** what was saved in a month, exchange rate left out, yyyy-mm: the pace for those months */
   putAway?: ReadonlyMap<string, number>;
   /** what the pace is read from, when not the records as drawn (rupees at one rate, say) */
   pace?: RowOf<'trend'>[];
@@ -207,7 +207,7 @@ function Ahead({ projection, fmt, reach, onReach, onPick, picked }: {
           </div>
           <p className="mt-2 text-xs text-ink-3">
             {projection.from.today ? `From ${fmt(projection.from.value)} today. ` : `From ${fmtMonth(projection.from.month)}'s ${fmt(projection.from.value)}. `}
-            {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months, recent ones counting most${basis.putAway ? `; ${basis.putAway === basis.months ? 'all' : `${basis.putAway} of them`} from the daily log's money put away, which leaves out AED rate and market moves` : ''}.`}
+            {`At a typical month of ${sign(basis.typical)} (slower ${sign(basis.slow)}, faster ${sign(basis.fast)}), from the last ${basis.months} months, recent ones counting most${basis.putAway ? `; ${basis.putAway === basis.months ? 'all' : `${basis.putAway} of them`} counting only what you saved, without AED rate and market moves` : ''}.`}
             {milestone && ` ${fmt(milestone.value)} around ${fmtMonth(milestone.month)}, ${away(milestone.ahead)} away.`}
             {' The recent pace carried on, not a market forecast.'}
           </p>

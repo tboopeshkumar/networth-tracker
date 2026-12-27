@@ -8,9 +8,9 @@
 //   a lasting change in saving shows within about 3 months rather than 6 or 7;
 // - the range carries forward the slower and faster months: the 25th and 75th
 //   percentiles of those same monthly changes, weighted the same way;
-// - a month the daily log covers in full uses the money put away in it instead of
-//   the change between records: that leaves out AED → INR and market moves, so
-//   the pace is what was saved, not what the rate did;
+// - a month whose saving is known on its own (the sheet's Savings MoM in AED, or
+//   the daily log) uses that instead of the change between records: it leaves out
+//   AED → INR and market moves, so the pace is what was saved, not what the rate did;
 // - gaps between records are spread evenly over the months they cover;
 // - it starts from today's figure when given, not the last record, so whatever
 //   has happened since that record (a drop in the AED rate, a big spend) counts.
@@ -30,7 +30,7 @@ export interface ProjectedPoint {
 export interface Projection {
   /** where the projection starts: today's figure, or else the latest record */
   from: { month: number; value: number; today: boolean };
-  /** what the pace is drawn from: `months` months, `putAway` of them from the daily log */
+  /** what the pace is drawn from: `months` months, `putAway` of them from what was saved */
   basis: { months: number; putAway: number; typical: number; slow: number; fast: number };
   points: ProjectedPoint[];
   /** the next round figure the pace reaches within three years */
@@ -86,8 +86,8 @@ const indexOf = (key: string) => { const [y, m] = key.split('-').map(Number); re
 /**
  * The next `horizon` months at the recent pace, from records of month and net
  * worth (oldest first), counted on from `now` (today's date and figure) when
- * given, else from the latest record. `putAway` is money put away in the months
- * the daily log covers in full (yyyy-mm), used in place of those records. Null
+ * given, else from the latest record. `putAway` is what was saved in a month
+ * (yyyy-mm), where that's known, used in place of those records. Null
  * until there are enough months to judge a pace by.
  */
 export function project(
@@ -106,7 +106,7 @@ export function project(
     const each = (pts[i].networth - pts[i - 1].networth) / gap;
     for (let k = 0; k < gap; k++) byMonth.set(monthIndex(pts[i].month) - k, each);
   }
-  // Money put away, where the log has it, in their place (and after the last record)
+  // What was saved, where that's known, in their place (and after the last record)
   for (const [key, v] of putAway) if (isNum(v)) byMonth.set(indexOf(key), v);
   const months = [...byMonth.keys()].sort((a, b) => a - b).slice(-WINDOW);
   if (months.length < MIN_MONTHS) return null;
