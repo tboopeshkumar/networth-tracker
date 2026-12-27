@@ -408,6 +408,11 @@ test('Month-end snapshot: a typed Savings MoM is worked out, without the exchang
   const near = make('2026-11-26');
   scripts(near, () => ({})).recordMonthEnd_(lastNight);
   assert.deepEqual(near['Monthly Trend'].rows[2], [serial('2026-12-31'), 2200, 425, 'auto', '=20', '=B3*E3', '=C3*E3']);
+  // The rate typed on the row above, not a formula: the rate in use goes in
+  const typedRate = make('2026-11-26');
+  typedRate['Monthly Trend'].rows[1][4] = 20;
+  scripts(typedRate, () => ({})).recordMonthEnd_(lastNight);
+  assert.deepEqual(typedRate['Monthly Trend'].rows[2], [serial('2026-12-31'), 2200, 425, 'auto', 25, '=B3*E3', '=C3*E3']);
   const far = make('2026-12-10');
   scripts(far, () => ({})).recordMonthEnd_(lastNight);
   assert.equal(far['Monthly Trend'].rows[2][2], 325, 'no log near the record: the whole change');

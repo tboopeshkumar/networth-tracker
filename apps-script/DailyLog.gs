@@ -19,7 +19,8 @@
  * On the last night of a month it also adds the month's row to Monthly Trend,
  * if there isn't one yet: today's total invested, with the note "auto". The
  * row is laid out as the app's Snapshot does it, formulas copied from the row
- * above, and a typed Savings MoM (AED) worked out without the exchange rate's part. A month that already has a record is left alone.
+ * above, and where they're typed instead, the AED/INR rate and Savings MoM
+ * (AED), the latter without the exchange rate's part. A month that already has a record is left alone.
  */
 
 const DAILY_TAB = 'Daily Log';
@@ -105,6 +106,7 @@ function recordMonthEnd_(now) {
   const inr = col(/^net worth ?\(inr\)$/);
   const plain = col(/^net worth( ?\(aed\))?$/);
   const note = col(/^note$/);
+  const rateCol = col(/^aed ?(→|\/|to) ?inr$/);
   const savings = col(/^savings mom( ?\(aed[^)]*\))?$/);
 
   // Records: a date, and a figure beside it
@@ -128,8 +130,8 @@ function recordMonthEnd_(now) {
   if (target < 0 || (plainIsAed && target === plain && inr >= 0 && typed(inr))) throw new Error('couldn’t tell which Net Worth column is typed in Monthly Trend.');
   let worth = totalInvested_();
   let saved = null;
+  const rate = dailyAedInr_();
   if (target === plain && plainIsAed) {
-    const rate = dailyAedInr_();
     if (!rate) throw new Error('no AED → INR rate on Bank Balances right now.');
     worth /= rate;
     if (savings >= 0 && typed(savings) && typeof g[last][plain] === 'number') {
@@ -143,6 +145,7 @@ function recordMonthEnd_(now) {
   sh.getRange(last + 1, 1, 1, width).copyTo(sh.getRange(at, 1, 1, width));
   const [y, m, d] = day.split('-').map(Number);
   const values = { [month]: Date.UTC(y, m - 1, d) / 86400000 + 25569, [target]: Math.round(worth) };
+  if (rate && typed(rateCol)) values[rateCol] = rate;
   if (saved !== null) values[savings] = Math.round(saved);
   if (note >= 0) values[note] = 'auto';
   for (let c = 0; c < width; c++) {

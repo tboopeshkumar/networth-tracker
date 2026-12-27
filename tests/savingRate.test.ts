@@ -95,7 +95,7 @@ withFixture('a new snapshot starts from invested capital, as the monthly records
 });
 
 /** The demo's sheet with a made-up Monthly Trend kept in dirhams, its Savings MoM typed, and a made-up log */
-function aedSheet(savings: Cell, logDay = '2026-11-27') {
+function aedSheet(savings: Cell, logDay = '2026-11-27', typedRate = false) {
   const f = JSON.parse(readFileSync(FIX, 'utf8')) as Fixture;
   const m0 = buildModel(f.values, f.formulas);
   const rate = n0(m0.cells.fxAedInr?.value);
@@ -104,7 +104,7 @@ function aedSheet(savings: Cell, logDay = '2026-11-27') {
   const head = ['Month', 'Net Worth', 'Savings MoM', 'Note', 'AED/INR', 'Net Worth (INR)', 'Savings MoM (INR)'];
   const rec = (n: number, iso: string, worth: number, saved: Cell) => ({
     v: [isoToSerial(iso)!, worth, saved, '', then, worth * then, n0(saved) * then],
-    f: [isoToSerial(iso)!, worth, saved, '', '=25', `=B${n}*E${n}`, `=IFERROR(C${n}*E${n},"")`],
+    f: [isoToSerial(iso)!, worth, saved, '', typedRate ? then : '=25', `=B${n}*E${n}`, `=IFERROR(C${n}*E${n},"")`],
   });
   const rows = [rec(2, '2026-10-27', 1000, ''), rec(3, '2026-11-27', 1500, savings)];
   f.values['Monthly Trend'] = [head, ...rows.map((r) => r.v)] as Cell[][];
@@ -129,6 +129,14 @@ withFixture('a snapshot fills in a typed Savings MoM (AED), without the exchange
   assert.deepEqual(warn, []);
   assert.deepEqual((plan.ops[0] as { cells: Record<string, unknown> }).cells.savingsAed, { number: 600 });
   assert.ok(plan.changes.some((c) => c.where.startsWith('Savings MoM') && c.after.startsWith('600 since')));
+
+  assert.equal('aedInr' in (plan.ops[0] as { cells: Record<string, unknown> }).cells, false, 'a rate formula is copied, not overwritten');
+
+  // The rate typed on the row above: today's goes in, or the rupee columns would come to 0
+  const t = aedSheet(480, '2026-11-27', true);
+  const mt = buildModel(t.values, t.formulas);
+  const typed = editorFor(mt, t as never, { kind: 'add', id: 'trend' }).build({ month: '2026-12-27', networthAed: '2200', note: '' });
+  assert.deepEqual((typed.plan.ops[0] as { cells: Record<string, unknown> }).cells.aedInr, { number: mt.cells.fxAedInr!.value });
 
   // Nothing in the log near that record: the whole change, and it says so
   const g = aedSheet(480, '2026-12-05');

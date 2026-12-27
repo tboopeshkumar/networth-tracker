@@ -719,6 +719,8 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
         && isFormula(above[tbl.cols.networth]) && !isFormula(above[tbl.cols.networthAed]);
       // Savings MoM (AED) typed too, not worked out in the sheet: filled in here, or the row would show none
       const fillSaved = inAed && tbl.cols.savingsAed !== undefined && !isFormula(above[tbl.cols.savingsAed]);
+      // Likewise a rate typed on the row above: today's, or the rupee columns would come to 0
+      const fillRate = !!tbl && tbl.cols.aedInr !== undefined && rate > 0 && !isFormula(above[tbl.cols.aedInr]);
       const def = simple('trend', 'Add monthly snapshot', [
         date('month', 'Month end', today, { required: true }),
         inAed
@@ -726,12 +728,16 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
           : money('networth', 'Net worth (₹)', Math.round(model.totals.invested), { required: true, hint: 'Prefilled with today’s invested capital, which the monthly records follow' }),
         text('note', 'Note', ''),
       ], fillSaved ? 'Savings MoM is filled in for you: the change since your last record, without the AED → INR rate’s part.' : undefined);
-      if (!fillSaved) return def;
+      if (!fillSaved && !fillRate) return def;
       return {
         ...def,
         build(vals) {
           const { cells, shown } = collect(def.fields, vals);
-          const worth = cells.networthAed && 'number' in cells.networthAed ? cells.networthAed.number : null;
+          if (fillRate) {
+            cells.aedInr = V.number(rate);
+            shown.aedInr = `${rate.toFixed(4)}, today’s rate`;
+          }
+          const worth = fillSaved && cells.networthAed && 'number' in cells.networthAed ? cells.networthAed.number : null;
           const s = worth === null ? null : savedSinceRecord(model, worth);
           if (s) {
             const saved = Math.round(s.saved);
