@@ -12,6 +12,9 @@ import { savingByMonth } from '../src/lib/savingRate';
 import type { Fixture } from '../src/lib/demoSheets';
 import { editorFor } from '../src/lib/editors';
 import { savedByMonth, savedSinceRecord } from '../src/lib/savingRate';
+import { DemoSheets } from '../src/lib/demoSheets';
+import { execute, loadAll } from '../src/lib/writer';
+import { runChecks } from '../src/lib/checks';
 import { rupeeTrend } from './rupeeTrend';
 
 const FIX = new URL('../demo/fixture.json', import.meta.url);
@@ -120,7 +123,7 @@ withFixture('a snapshot fills in a typed Savings MoM (AED), without the exchange
   const f = aedSheet(480);
   const model = buildModel(f.values, f.formulas);
   // India's 400 is worth 500 at today's rate, 1.25 times stronger: 100 of the 700 is the rate, not saving
-  const s = savedSinceRecord(model, 2200)!;
+  const s = savedSinceRecord(model, 2200, isoToSerial('2026-12-27')!)!;
   assert.deepEqual([Math.round(s.saved), Math.round(s.fx!), s.since], [600, 100, isoToSerial('2026-11-27')]);
 
   const def = editorFor(model, f as never, { kind: 'add', id: 'trend' });
@@ -156,4 +159,36 @@ withFixture('Saving vs income takes the sheet\'s Savings MoM over the log, and t
   const m2 = buildModel(blank.values, blank.formulas);
   assert.equal(savingByMonth(m2, today)![0].savedAed, 500);
   assert.equal(savedByMonth(m2, today).has('2026-11'), false);
+});
+
+withFixture('a second snapshot in a month updates that month\'s row, its saving still counted from the month before', async () => {
+  const demo = new DemoSheets(aedSheet(480, '2026-11-27', true));
+  const snap = async (month: string, networthAed: string, note = '') => {
+    const { model, data } = await loadAll(demo);
+    const r = editorFor(model, data, { kind: 'add', id: 'trend' }).build({ month, networthAed, note });
+    await execute(demo, r.plan);
+    return { ...r, trend: (await loadAll(demo)).model.rows.trend as unknown as Record<string, Cell>[] };
+  };
+  const first = await snap('2026-12-27', '2200', 'mine');
+  assert.equal(first.trend.length, 3);
+  assert.equal(first.trend[2].savingsAed, 600);
+
+  const again = await snap('2026-12-28', '2150');
+  assert.match(again.plan.title, /^Update the 27 Dec 2026/);
+  assert.equal(again.trend.length, 3, 'no second row for December');
+  const { month, networthAed, savingsAed, note } = again.trend[2];
+  assert.deepEqual([month, networthAed, savingsAed, note], [isoToSerial('2026-12-28'), 2150, 550, 'mine'], 'since November, not since the 27th');
+  assert.equal(again.trend[1].networthAed, 1500, 'November as it was');
+
+  assert.equal((await snap('2027-01-27', '2300')).trend.length, 4, 'the next month gets its own row');
+});
+
+withFixture('a month already recorded twice: its two parts add up, and Worth a look says so', () => {
+  const f = aedSheet(480);
+  for (const g of [f.values, f.formulas]) g['Monthly Trend'].push([isoToSerial('2026-11-28')!, 1520, 20, '', 25, 1, 1]);
+  const model = buildModel(f.values, f.formulas);
+  assert.equal(savingByMonth(model, isoToSerial('2026-11-29')!)![0].savedAed, 500);
+  assert.ok(runChecks(model, f.values, true).some((c) => c.title.startsWith("Nov '26 is recorded twice")));
+  const once = aedSheet(480);
+  assert.ok(!runChecks(buildModel(once.values, once.formulas), once.values, true).some((c) => c.id.startsWith('snapshot-twice')));
 });

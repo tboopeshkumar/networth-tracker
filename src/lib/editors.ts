@@ -6,7 +6,7 @@ import {
   AS_OF_LABEL, isFormula, isJewelId, isLedgerId, rowsOf, tableOf,
   type JewelId, type LedgerId, type Model, type Row, type SpecId, type SummaryId, type TableId,
 } from './model';
-import { savedSinceRecord } from './savingRate';
+import { recordOfMonth, savedSinceRecord } from './savingRate';
 import type { SheetData } from './sheets';
 import {
   V, planCellEdit, planInsert, planMetalPurchase, planRemove, planReorder, planRowEdit, planTrendRates,
@@ -717,37 +717,49 @@ function addEditor(model: Model, data: SheetData, id: AddableId | LedgerId | Jew
       const rate = n0(model.cells.fxAedInr?.value);
       const inAed = !!tbl && tbl.cols.networthAed !== undefined && rate > 0
         && isFormula(above[tbl.cols.networth]) && !isFormula(above[tbl.cols.networthAed]);
-      // Savings MoM (AED) typed too, not worked out in the sheet: filled in here, or the row would show none
-      const fillSaved = inAed && tbl.cols.savingsAed !== undefined && !isFormula(above[tbl.cols.savingsAed]);
-      // Likewise a rate typed on the row above: today's, or the rupee columns would come to 0
-      const fillRate = !!tbl && tbl.cols.aedInr !== undefined && rate > 0 && !isFormula(above[tbl.cols.aedInr]);
-      const def = simple('trend', 'Add monthly snapshot', [
-        date('month', 'Month end', today, { required: true }),
+      const now = recordOfMonth(model, today);
+      const def = simple('trend', now ? 'Update this month’s snapshot' : 'Add monthly snapshot', [
+        date('month', now ? 'Date' : 'Month end', today, { required: true }),
         inAed
           ? money('networthAed', 'Net worth (AED)', Math.round(model.totals.invested / rate), { required: true, aed: true, hint: 'Prefilled with today’s invested capital in AED. The sheet works out the rupees at the month’s rate.' })
           : money('networth', 'Net worth (₹)', Math.round(model.totals.invested), { required: true, hint: 'Prefilled with today’s invested capital, which the monthly records follow' }),
-        text('note', 'Note', ''),
-      ], fillSaved ? 'Savings MoM is filled in for you: the change since your last record, without the AED → INR rate’s part.' : undefined);
-      if (!fillSaved && !fillRate) return def;
+        text('note', 'Note', '', now && isSet(now.note) && now.note !== 'auto' ? { hint: `Leave blank to keep “${now.note}”` } : {}),
+      ], now
+        ? `This month was recorded on ${fmtDate(now.month)}. That row is updated, so the month stays a single entry.`
+        : inAed && tbl.cols.savingsAed !== undefined && !isFormula(above[tbl.cols.savingsAed])
+          ? 'Savings MoM is filled in for you: the change since last month’s record, without the AED → INR rate’s part.' : undefined);
+      if (!tbl) return def;
       return {
         ...def,
         build(vals) {
           const { cells, shown } = collect(def.fields, vals);
-          if (fillRate) {
+          const day = (cells.month as { number: number }).number;
+          // One record a month: a month that has one is updated, never added again
+          const rec = recordOfMonth(model, day);
+          const row = rec ? data.formulas[tbl.spec.tab]?.[rec._row] ?? [] : above;
+          const typed = (field: string) => tbl.cols[field] !== undefined && !isFormula(row[tbl.cols[field]]);
+          const warn: string[] = [];
+          // A rate typed on the row rather than a formula: today's, or the rupee columns would come to 0
+          if (rate > 0 && typed('aedInr')) {
             cells.aedInr = V.number(rate);
             shown.aedInr = `${rate.toFixed(4)}, today’s rate`;
           }
-          const worth = fillSaved && cells.networthAed && 'number' in cells.networthAed ? cells.networthAed.number : null;
-          const s = worth === null ? null : savedSinceRecord(model, worth);
+          // Savings MoM (AED) typed too, not worked out in the sheet: filled in here, or the row would show none
+          const worth = inAed && typed('savingsAed') && cells.networthAed && 'number' in cells.networthAed ? cells.networthAed.number : null;
+          const s = worth === null ? null : savedSinceRecord(model, worth, day);
           if (s) {
             const saved = Math.round(s.saved);
             cells.savingsAed = V.number(saved);
             shown.savingsAed = `${saved.toLocaleString('en-US')} since ${fmtDate(s.since)}${s.fx === null ? '' : `, leaving out ${Math.round(s.fx).toLocaleString('en-US')} from the exchange rate`}`;
+            if (s.fx === null) warn.push('The daily log has nothing near the earlier record’s date, so Savings MoM is the whole change, exchange rate included.');
           }
-          return {
-            plan: planInsert(model, 'trend', cells, shown, def.title),
-            warn: s && s.fx === null ? ['The daily log has nothing near your last record’s date, so Savings MoM is the whole change, exchange rate included.'] : [],
-          };
+          if (!rec) return { plan: planInsert(model, 'trend', cells, shown, 'Add monthly snapshot'), warn };
+
+          // The sheet added this one itself; now you've been over it
+          if (!cells.note && rec.note === 'auto') { cells.note = V.clear(); shown.note = '—'; }
+          if ((model.rows.trend.at(-1)?.month as number) > (rec.month as number)) warn.push('There are later records than this one; their Savings MoM isn’t worked out again.');
+          const edits = Object.fromEntries(Object.entries(cells).map(([f, value]) => [f, { value, display: shown[f], ...(f === 'month' ? { before: fmtDate(rec.month) } : {}) }]));
+          return { plan: planRowEdit(model, 'trend', rec as unknown as Row, edits, `Update the ${fmtDate(rec.month)} snapshot`), warn };
         },
       };
     }

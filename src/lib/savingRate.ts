@@ -75,17 +75,21 @@ export function recordAed(t: TrendRow, rateNow = 0): number | null {
 /** How far from a record's date the log may be and still stand for that day */
 const LOG_NEAR = 3;
 
+/** The record a snapshot dated `day` belongs to: the latest in the same month, if there is one. */
+export const recordOfMonth = (model: Model, day: number) =>
+  (model.rows.trend as TrendRow[]).filter((t) => isNum(t.month) && monthOf(t.month) === monthOf(day)).at(-1);
+
 /**
- * What was saved, in AED, between the latest record and a new one of
- * `worthAed` today, with the exchange rate's part taken out: what's held in
+ * What was saved, in AED, between the latest record of an earlier month than
+ * `day` and one of `worthAed` today, with the exchange rate's part taken out: what's held in
  * India is worth more or fewer dirhams when the rate moves, saved or not. That
  * part is what the daily log had in India around the record's date, at the two
  * rates. `fx` is null when the log doesn't reach back to it, and the change is
  * then the whole of it. Null without an earlier record.
  */
-export function savedSinceRecord(model: Model, worthAed: number): { saved: number; fx: number | null; since: number } | null {
+export function savedSinceRecord(model: Model, worthAed: number, day = todaySerial()): { saved: number; fx: number | null; since: number } | null {
   const rateNow = n0(model.cells.fxAedInr?.value);
-  const prev = (model.rows.trend as TrendRow[]).filter((t) => isNum(t.month) && recordAed(t) !== null).at(-1);
+  const prev = (model.rows.trend as TrendRow[]).filter((t) => isNum(t.month) && monthOf(t.month) < monthOf(day) && recordAed(t) !== null).at(-1);
   if (!prev) return null;
   const since = prev.month as number;
   const change = worthAed - (recordAed(prev) as number);
@@ -98,7 +102,7 @@ export function savedSinceRecord(model: Model, worthAed: number): { saved: numbe
   return { saved: change - fx, fx, since };
 }
 
-/** Each record's change in AED, keyed yyyy-mm: `given` by the sheet's Savings MoM, or else the difference between records. */
+/** Each month's change in AED, keyed yyyy-mm (two records in one month add up): `given` by the sheet's Savings MoM, or else the difference between records. */
 function recordsInAed(model: Model, rateNow: number): Map<string, { change: number; given: boolean }> {
   const out = new Map<string, { change: number; given: boolean }>();
   const trend = model.rows.trend.filter((t) => isNum(t.month)) as TrendRow[];
@@ -106,7 +110,9 @@ function recordsInAed(model: Model, rateNow: number): Map<string, { change: numb
     const a = recordAed(t, rateNow);
     const b = i ? recordAed(trend[i - 1], rateNow) : null;
     const change = isNum(t.savingsAed) ? t.savingsAed : isNum(a) && isNum(b) ? a - b : null;
-    if (change !== null) out.set(monthOf(t.month as number), { change, given: isNum(t.savingsAed) });
+    const m = monthOf(t.month as number);
+    const before = out.get(m);
+    if (change !== null) out.set(m, { change: change + (before?.change ?? 0), given: isNum(t.savingsAed) && (before?.given ?? true) });
   });
   return out;
 }

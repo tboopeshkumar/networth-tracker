@@ -1,6 +1,6 @@
 // "Worth a look": things in the sheet that are probably wrong or stale.
 
-import { fmtDate, inr, isNum, n0, todaySerial } from './format';
+import { fmtDate, fmtMonth, inr, isNum, n0, todaySerial } from './format';
 import { totalDrift, type Grids, type Model, type TrendRow } from './model';
 import { snapshotDue } from './snapshot';
 
@@ -53,6 +53,17 @@ export function runChecks(model: Model, values: Grids, canEdit: boolean): Check[
       detail: snap.missed
         ? `Tap Snapshot on Net worth over time and set the date to ${fmtDate(snap.end)}. It fills in today’s figure, so change it if you’ve updated balances since.`
         : `Update your bank balances with this month’s salary, then tap Snapshot on Net worth over time.${model.daily ? ` If you don’t, the sheet’s nightly log adds one on ${fmtDate(snap.end)} with the balances as they are.` : ''}`,
+    });
+  }
+
+  // One record a month: a second one splits the month's saving over two bars
+  const byMonth = new Map<string, number[]>();
+  for (const r of R.trend) if (isNum(r.month)) byMonth.set(fmtMonth(r.month), [...(byMonth.get(fmtMonth(r.month)) ?? []), r.month]);
+  for (const [month, days] of byMonth) {
+    if (days.length > 1) out.push({
+      id: `snapshot-twice-${month}`,
+      title: `${month} is recorded ${days.length === 2 ? 'twice' : `${days.length} times`} in Monthly Trend (${days.map(fmtDate).join(', ')}).`,
+      detail: 'In the sheet, delete the later row, so one is left for the month. If it’s this month, then tap Snapshot, which updates the row that’s left.',
     });
   }
 
